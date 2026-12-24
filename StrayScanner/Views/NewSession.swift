@@ -126,17 +126,32 @@ private struct RecordingView: View {
     }
 
     private var imageLabels: some View {
-        HStack {
-            if controller.depthOpacity > 0 {
-                DepthLegend()
-            }
-            Spacer()
-            if settings.gpsEnabled {
-                gpsStatus
+        ZStack {
+            // A hint takes the place of the other labels, so that it covers little of the image.
+            if let hint = controller.hint {
+                ScanHintLabel(hint: hint)
+                    .transition(.opacity)
+            } else {
+                HStack {
+                    if controller.depthOpacity > 0 {
+                        DepthLegend()
+                    }
+                    Spacer()
+                    if settings.gpsEnabled {
+                        gpsStatus
+                    }
+                }
+                .transition(.opacity)
             }
         }
         .frame(height: 28)
         .padding(.horizontal, 16)
+        .animation(.easeInOut(duration: 0.2), value: controller.hint)
+        .onChange(of: controller.hint) { _, hint in
+            if let hint = hint {
+                AccessibilityNotification.Announcement(hint.title).post()
+            }
+        }
     }
 
     /// Blends from only the camera image to only the depth map. Tapping a label goes all the way to its end.
@@ -210,6 +225,26 @@ private struct RecordingView: View {
     }
 }
 
+private struct ScanHintLabel: View {
+    let hint: ScanHint
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: hint.symbol)
+                .accessibilityHidden(true)
+            Text(hint.title)
+        }
+        .font(.headline)
+        // The row has no room for larger text.
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .foregroundStyle(.black)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(.yellow, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Explains the depth colors. These are the same as in Shaders.metal.
 private struct DepthLegend: View {
     private let gradient = Gradient(stops: [
@@ -262,6 +297,7 @@ private struct RecordingSettingsView: View {
             Divider().padding(.vertical, 6)
             toggle("Photos", detail: "One every \(Int(PhotoInterval)) seconds", isOn: $settings.photosEnabled)
             toggle("GPS", detail: "Saves your location", isOn: $settings.gpsEnabled)
+            toggle("Lock exposure", detail: "And white balance", isOn: $settings.exposureLockEnabled)
             Divider().padding(.vertical, 6)
             Text(settings.sizeEstimate.description)
                 .font(.subheadline.weight(.semibold))

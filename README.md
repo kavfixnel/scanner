@@ -16,10 +16,12 @@ It is based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray 
 - Record in 1080p, 2K or 4K, with 1 to 60 frames per second (up to 30 in 4K).
 - Optionally take a high-resolution photo every 2 seconds while recording.
 - Optionally save your GPS location.
+- Get a short hint while recording when you move too fast, the room is too dark, or everything is too far away for the LiDAR.
+- Optionally lock exposure and white balance while recording, so that brightness and colors stay the same.
 - Every recording includes a `metadata.json` with its settings, sizes and units.
 - See the size of a recording while it runs, and an estimate per minute before you start.
 
-Photos and GPS are off until you turn them on.
+Photos, GPS and the exposure lock are off until you turn them on.
 
 ## Install
 

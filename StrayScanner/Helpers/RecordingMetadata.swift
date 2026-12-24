@@ -29,6 +29,8 @@ struct RecordingMetadata: Codable, Equatable {
         var framesPerSecond: Int
         var photos: Bool
         var gps: Bool
+        /// Missing in recordings from before this setting was added.
+        var exposureLocked: Bool?
     }
 
     struct ImageSize: Codable, Equatable {

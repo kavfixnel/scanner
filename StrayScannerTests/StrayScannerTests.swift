@@ -108,6 +108,26 @@ class RecordingFilesTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(device["model"]).isEmpty)
     }
 
+    func testExposureLockInTheMetadata() throws {
+        func settings() throws -> [String: Any] {
+            let data = try Data(contentsOf: directory.appendingPathComponent("metadata.json"))
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            return try XCTUnwrap(json["settings"] as? [String: Any])
+        }
+        var metadata = try makeMetadata()
+        // Like a recording from before this setting was added. It must stay readable.
+        try metadata.write(to: directory)
+        XCTAssertNil(try settings()["exposure_locked"])
+        XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+
+        for locked in [true, false] {
+            metadata.settings.exposureLocked = locked
+            try metadata.write(to: directory)
+            XCTAssertEqual(try settings()["exposure_locked"] as? Bool, locked)
+            XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+        }
+    }
+
     func testOldRecordingsHaveNoMetadata() {
         XCTAssertNil(RecordingMetadata.read(from: directory))
     }
