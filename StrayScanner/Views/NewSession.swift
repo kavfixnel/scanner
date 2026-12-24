@@ -25,27 +25,59 @@ struct NewSessionView: View {
 
     private var isRecording: Bool { controller.startedRecording != nil }
 
+    // The height of the picker and the controls, with the space around them.
+    private let bottomHeight: CGFloat = 160
+    private let topBarHeight: CGFloat = 44
+
     var body: some View {
-        VStack(spacing: 16) {
-            topBar
-            viewfinder
-            Picker("View", selection: $controller.viewMode) {
-                ForEach(ViewMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+        GeometryReader { geometry in
+            // The camera image is in landscape, and is shown upright and whole, as wide as the screen.
+            let image = controller.resolution.size
+            let width = min(geometry.size.width, geometry.size.height * image.height / image.width)
+            let height = width * image.width / image.height
+            // Ends above the picker if there is room. Taller images start at the top, with the controls over them.
+            let controlsTop = geometry.size.height - bottomHeight
+            let imageTop = max(0, controlsTop - height)
+
+            ZStack(alignment: .top) {
+                RecordSessionManager(controller: controller)
+                    .frame(width: width, height: height)
+                    .padding(.top, imageTop)
+                if controller.viewMode != .camera {
+                    DepthLegend()
+                        .padding(.leading, 12)
+                        .padding(.top, max(imageTop, topBarHeight) + 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                VStack(spacing: 16) {
+                    topBar
+                    Spacer(minLength: 0)
+                    if controller.viewMode == .blend {
+                        blendSlider
+                    }
+                    viewModePicker
+                    controls
+                }
+                .padding(.bottom, 16)
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 300)
-            Spacer(minLength: 0)
-            controls
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         }
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             controller.onFinished = { dismiss() }
         }
+    }
+
+    private var viewModePicker: some View {
+        Picker("View", selection: $controller.viewMode) {
+            ForEach(ViewMode.allCases) { mode in
+                Text(mode.rawValue).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .background(.ultraThinMaterial, in: Capsule())
+        .frame(maxWidth: 300)
     }
 
     private var topBar: some View {
@@ -66,7 +98,7 @@ struct NewSessionView: View {
             timer
         }
         .foregroundStyle(.white)
-        .frame(height: 44)
+        .frame(height: topBarHeight)
         .padding(.horizontal, 16)
     }
 
@@ -90,27 +122,6 @@ struct NewSessionView: View {
         .padding(.horizontal, 14)
         .frame(height: 32)
         .background(isRecording ? Color.red : Color(white: 0.17), in: Capsule())
-    }
-
-    private var viewfinder: some View {
-        // The camera image is in landscape, and is shown upright.
-        let size = controller.resolution.size
-        return Color.black
-            .aspectRatio(3.0 / 4.0, contentMode: .fit)
-            .overlay {
-                RecordSessionManager(controller: controller)
-                    .aspectRatio(size.height / size.width, contentMode: .fit)
-            }
-            .overlay(alignment: .topLeading) {
-                if controller.viewMode != .camera {
-                    DepthLegend().padding(12)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if controller.viewMode == .blend {
-                    blendSlider
-                }
-            }
     }
 
     private var blendSlider: some View {
