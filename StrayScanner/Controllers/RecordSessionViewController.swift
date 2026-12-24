@@ -306,7 +306,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
             encoder.add(location: location)
         }
-        frameProcessor?.startRecording(encoder: encoder, takesPhotos: settings.photosEnabled)
+        frameProcessor?.startRecording(encoder: encoder, takesPhotos: settings.photosEnabled, exposureLocked: exposureLock.isLocked)
         recordedBytes = 0
         updateSizeTimer?.invalidate()
         updateSizeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

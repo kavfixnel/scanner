@@ -101,11 +101,7 @@
 		5A7E57000000000000000067 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000003 /* RecordingTests.swift */; };
 		5A7E57000000000000009067 /* ScanHintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000009003 /* ScanHintTests.swift */; };
 		E1105C000000000000000003 /* ExposureLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000001 /* ExposureLock.swift */; };
-		5A7E570000000000000000C9 /* CapturedFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000001 /* CapturedFrame.swift */; };
 		E1105C000000000000000004 /* ExposureLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000001 /* ExposureLock.swift */; };
-		5A7E57000000000000000066 /* SampleRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000002 /* SampleRecordings.swift */; };
-		5A7E570000000000000000CA /* SampleRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000002 /* SampleRecordings.swift */; };
-		5A7E57000000000000000067 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000003 /* RecordingTests.swift */; };
 		E1105C000000000000000005 /* ExposureLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000002 /* ExposureLockTests.swift */; };
 		5A7E57000000000000000068 /* RecordingsListUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000004 /* RecordingsListUITests.swift */; };
 /* End PBXBuildFile section */
@@ -189,8 +185,6 @@
 		5A7E57000000000000000003 /* RecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTests.swift; sourceTree = "<group>"; };
 		5A7E57000000000000009003 /* ScanHintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanHintTests.swift; sourceTree = "<group>"; };
 		E1105C000000000000000001 /* ExposureLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureLock.swift; sourceTree = "<group>"; };
-		5A7E57000000000000000002 /* SampleRecordings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleRecordings.swift; sourceTree = "<group>"; };
-		5A7E57000000000000000003 /* RecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTests.swift; sourceTree = "<group>"; };
 		E1105C000000000000000002 /* ExposureLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureLockTests.swift; sourceTree = "<group>"; };
 		5A7E57000000000000000004 /* RecordingsListUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsListUITests.swift; sourceTree = "<group>"; };
 		5A7E57000000000000000012 /* StrayScannerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StrayScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
