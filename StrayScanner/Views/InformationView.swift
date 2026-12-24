@@ -9,56 +9,56 @@
 import SwiftUI
 
 struct InformationView: View {
-    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        List {
+            Section {
+                Text("Stray Scanner records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
+            }
+            Section("Copy to a computer") {
+                Text("Open a recording and tap Share to send it as a ZIP file.")
+                Text("With a cable, find the recordings in Finder: select your device, then Files > Stray Scanner. On Windows, use iTunes.")
+            }
+            Section {
+                Link("Source code and help", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
+                NavigationLink("License") {
+                    LicenseView()
+                }
+            } footer: {
+                Text("Stray Scanner is open source and was created by Stray Robots.")
+            }
+        }
+        .navigationTitle("About")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct LicenseView: View {
+    // The same text as in LICENSE.md.
+    private let text = """
+Copyright 2023 Stray Robots, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text("This app lets you record video and depth datasets using the camera and LiDAR scanner.")
-                }
-                Section("Move recordings to a computer") {
-                    item("Share from the app", "Open a recording and tap Share to export it as a ZIP archive via AirDrop or email, or save it to Files.")
-                    item("Connect with a cable", "On a Mac, open Finder and select your device in the sidebar, then Files > Stray Scanner. On Windows, use iTunes. Drag the folders to where you want them. There is one folder per recording.")
-                    item("Use the Files app", "Go to Browse > On My iPhone > Stray Scanner, then export to another app or iCloud Drive.")
-                }
-                Section {
-                    Link("GitHub project", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
-                } header: {
-                    Text("Source code")
-                } footer: {
-                    Text("This app is open source. The GitHub project also contains documentation and links to related projects. To report bugs, please open an issue there. Contributions are more than welcome.")
-                }
-                Section("Disclaimer") {
-                    Text("This application is provided as is. In no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("About This App")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { dismiss() }) {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("Close")
-                }
-            }
+        ScrollView {
+            Text(text)
+                .font(.footnote)
+                .padding()
         }
-    }
-
-    private func item(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.headline)
-            Text(text).font(.subheadline).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
+        .navigationTitle("License")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 struct InformationView_Previews: PreviewProvider {
     static var previews: some View {
-        InformationView()
+        NavigationStack {
+            InformationView()
+        }
     }
 }

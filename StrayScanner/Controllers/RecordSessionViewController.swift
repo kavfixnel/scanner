@@ -15,15 +15,10 @@ import CoreMotion
 import CoreLocation
 import Combine
 
-let AvailableFpsSettings: [Int] = [60, 30, 15, 5, 1]
-let FpsUserDefaultsKey: String = "FPS" // Index in AvailableFpsSettings.
-let ResolutionUserDefaultsKey: String = "Resolution"
-let PhotosEnabledUserDefaultsKey: String = "PhotosEnabled"
 // Seconds between two photos while recording.
 let PhotoInterval: TimeInterval = 2.0
 // Locations older than this many seconds are not recorded, and the GPS button shows that there is no signal.
 let MaxLocationAge: TimeInterval = 15.0
-let GpsEnabledUserDefaultsKey: String = "GPSEnabled"
 
 class MetalView : UIView {
     override class var layerClass: AnyClass {
@@ -45,15 +40,12 @@ class MetalView : UIView {
 
 /// Runs the camera session and records it. NewSessionView shows its published state and the controls.
 class RecordSessionViewController : UIViewController, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+    let settings = RecordingSettings()
     /// How much of the depth map is visible, from 0 for only the camera image to 1 for only the depth map.
     @Published var depthOpacity: Float = 0.5 {
         didSet { renderer?.depthOpacity = depthOpacity }
     }
-    @Published private(set) var resolution: VideoResolution = .standard
-    @Published private(set) var fps: Int = AvailableFpsSettings[0]
-    @Published private(set) var photosEnabled: Bool = false
     @Published private(set) var photoCount: Int = 0
-    @Published private(set) var gpsEnabled: Bool = false
     @Published private(set) var gpsLabel: String = "GPS off"
     @Published private(set) var hasGpsFix: Bool = false
     @Published private(set) var startedRecording: Date?
@@ -62,6 +54,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     /// Called when a recording is done and the view can be closed.
     var onFinished: (() -> Void)?
 
+    private var settingsObservers: Set<AnyCancellable> = []
     private var unsupported: Bool = false
     private var arConfiguration: ARWorldTrackingConfiguration?
     private let session = ARSession()
@@ -77,11 +70,6 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     private let imuOperationQueue = OperationQueue()
     private var isTakingPhoto: Bool = false
     private var lastPhotoTimestamp: TimeInterval?
-
-    /// The frame rate of the camera. Lower rates are recorded by skipping frames.
-    var cameraFps: Int {
-        return resolution.videoFormat(forPhotos: photosEnabled)?.framesPerSecond ?? AvailableFpsSettings[0]
-    }
 
     override func loadView() {
         view = metalView
@@ -102,11 +90,11 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         locationManager.pausesLocationUpdatesAutomatically = false
 
         imuOperationQueue.qualityOfService = .userInitiated
+        observeSettings()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        loadSettings()
         updateGpsLabel()
     }
 
@@ -134,43 +122,17 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         session.pause()
     }
 
-    // MARK: Settings
-
-    private func loadSettings() {
-        let defaults = UserDefaults.standard
-        let savedResolution = defaults.string(forKey: ResolutionUserDefaultsKey).flatMap { VideoResolution(rawValue: $0) }
-        if let saved = savedResolution, VideoResolution.available.contains(saved) {
-            resolution = saved
-        }
-        photosEnabled = defaults.bool(forKey: PhotosEnabledUserDefaultsKey)
-        let fpsIndex = defaults.integer(forKey: FpsUserDefaultsKey)
-        let savedFps = AvailableFpsSettings.indices.contains(fpsIndex) ? AvailableFpsSettings[fpsIndex] : AvailableFpsSettings[0]
-        fps = min(savedFps, cameraFps)
-        // Off until the user turns it on, so that nobody shares their location by accident.
-        gpsEnabled = defaults.bool(forKey: GpsEnabledUserDefaultsKey)
-    }
-
-    func select(resolution: VideoResolution) {
-        guard startedRecording == nil, resolution != self.resolution else { return }
-        self.resolution = resolution
-        UserDefaults.standard.set(resolution.rawValue, forKey: ResolutionUserDefaultsKey)
-        if fps > cameraFps {
-            select(fps: cameraFps)
-        }
-        startSession()
-    }
-
-    func select(fps: Int) {
-        guard startedRecording == nil, let index = AvailableFpsSettings.firstIndex(of: fps) else { return }
-        self.fps = fps
-        UserDefaults.standard.set(index, forKey: FpsUserDefaultsKey)
-    }
-
-    func setPhotosEnabled(_ enabled: Bool) {
-        guard startedRecording == nil, enabled != photosEnabled else { return }
-        photosEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: PhotosEnabledUserDefaultsKey)
-        startSession()
+    private func observeSettings() {
+        // Published values arrive just before they are set, so wait for the next turn of the run loop.
+        settings.$resolution.removeDuplicates().dropFirst().map { _ in }
+            .merge(with: settings.$photosEnabled.removeDuplicates().dropFirst().map { _ in })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.startSession() }
+            .store(in: &settingsObservers)
+        settings.$gpsEnabled.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.gpsSettingChanged() }
+            .store(in: &settingsObservers)
     }
 
     private func startSession() {
@@ -180,7 +142,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
             return
         }
         let config = ARWorldTrackingConfiguration()
-        if let videoFormat = resolution.videoFormat(forPhotos: photosEnabled) {
+        if let videoFormat = settings.resolution.videoFormat(forPhotos: settings.photosEnabled) {
             config.videoFormat = videoFormat
         }
         config.frameSemantics.insert(.sceneDepth)
@@ -190,7 +152,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
 
     // When GPS is on, location updates run whenever this view is visible, so that there is time to get a good fix before recording starts.
     private func startLocationUpdates() {
-        if unsupported || !gpsEnabled { return }
+        if unsupported || !settings.gpsEnabled { return }
         switch locationManager.authorizationStatus {
             case .notDetermined:
                 locationManager.requestWhenInUseAuthorization()
@@ -211,7 +173,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         // An update can still arrive right after GPS was turned off.
-        if !gpsEnabled { return }
+        if !settings.gpsEnabled { return }
         for location in locations where -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
             latestLocation = location
             if startedRecording != nil {
@@ -285,7 +247,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         photoCount = 0
         isTakingPhoto = false
         lastPhotoTimestamp = nil
-        datasetEncoder = DatasetEncoder(arConfiguration: configuration, fpsDivider: configuration.videoFormat.framesPerSecond / fps)
+        datasetEncoder = DatasetEncoder(arConfiguration: configuration, fpsDivider: configuration.videoFormat.framesPerSecond / settings.fps)
         // Updates can be sparse when standing still, so begin with the most recent fix.
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
             datasetEncoder?.add(location: location)
@@ -352,11 +314,8 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         self.present(controller, animated: true, completion: nil)
     }
 
-    func toggleGps() {
-        guard startedRecording == nil else { return }
-        gpsEnabled = !gpsEnabled
-        UserDefaults.standard.set(gpsEnabled, forKey: GpsEnabledUserDefaultsKey)
-        if gpsEnabled {
+    private func gpsSettingChanged() {
+        if settings.gpsEnabled {
             startLocationUpdates()
             if [.denied, .restricted].contains(locationManager.authorizationStatus) {
                 showLocationAccessAlert()
@@ -375,7 +334,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         if startedRecording != nil {
             if let encoder = datasetEncoder {
                 encoder.add(frame: frame)
-                if photosEnabled {
+                if settings.photosEnabled {
                     takePhotoIfNeeded(encoder: encoder, timestamp: frame.timestamp)
                 }
             } else {
@@ -417,7 +376,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     }
 
     private func makeGpsLabel() -> String {
-        if !gpsEnabled {
+        if !settings.gpsEnabled {
             return "GPS off"
         }
         let hasAccess = [.authorizedWhenInUse, .authorizedAlways].contains(locationManager.authorizationStatus)

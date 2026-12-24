@@ -20,6 +20,15 @@ struct RecordSessionManager: UIViewControllerRepresentable {
 
 struct NewSessionView: View {
     @StateObject private var controller = RecordSessionViewController()
+
+    var body: some View {
+        RecordingView(controller: controller, settings: controller.settings)
+    }
+}
+
+private struct RecordingView: View {
+    @ObservedObject var controller: RecordSessionViewController
+    @ObservedObject var settings: RecordingSettings
     @State private var showingSettings = false
     @Environment(\.dismiss) private var dismiss
 
@@ -32,7 +41,7 @@ struct NewSessionView: View {
     var body: some View {
         GeometryReader { geometry in
             // The camera image is in landscape, and is shown upright and whole, as wide as the screen.
-            let image = controller.resolution.size
+            let image = settings.resolution.size
             let width = min(geometry.size.width, geometry.size.height * image.height / image.width)
             let height = width * image.width / image.height
             // Ends above the slider if there is room. Taller images start at the top, with the controls over them.
@@ -95,7 +104,7 @@ struct NewSessionView: View {
                     Text(formatTime(context.date.timeIntervalSince(started)))
                 }
                 Text(controller.recordedBytes.formatted(.byteCount(style: .file)))
-                if controller.photosEnabled {
+                if settings.photosEnabled {
                     Label("\(controller.photoCount)", systemImage: "photo")
                         .accessibilityLabel("\(controller.photoCount) photos")
                 }
@@ -160,8 +169,8 @@ struct NewSessionView: View {
     private var settingsButton: some View {
         Button(action: { showingSettings = true }) {
             HStack(spacing: 6) {
-                Text("\(controller.resolution.rawValue) · \(controller.fps)")
-                if controller.photosEnabled {
+                Text("\(settings.resolution.rawValue) · \(settings.fps)")
+                if settings.photosEnabled {
                     Image(systemName: "photo")
                 }
             }
@@ -171,17 +180,17 @@ struct NewSessionView: View {
         }
         .glassCapsule(interactive: true)
         .accessibilityLabel("Recording settings")
-        .accessibilityValue("\(controller.resolution.rawValue), \(controller.fps) frames per second")
+        .accessibilityValue("\(settings.resolution.rawValue), \(settings.fps) frames per second")
         .popover(isPresented: $showingSettings) {
-            RecordingSettingsView(controller: controller)
+            QuickSettingsView(settings: settings)
                 .presentationCompactAdaptation(.popover)
         }
     }
 
     private var gpsButton: some View {
-        Button(action: { controller.toggleGps() }) {
+        Button(action: { settings.gpsEnabled.toggle() }) {
             HStack(spacing: 6) {
-                Image(systemName: controller.gpsEnabled ? "location.fill" : "location.slash")
+                Image(systemName: settings.gpsEnabled ? "location.fill" : "location.slash")
                 Text(controller.gpsLabel)
             }
             .foregroundStyle(controller.hasGpsFix ? Color.yellow : Color.white)
@@ -227,28 +236,29 @@ private struct DepthLegend: View {
     }
 }
 
-struct RecordingSettingsView: View {
-    @ObservedObject var controller: RecordSessionViewController
+/// The most used settings, on the recording screen.
+private struct QuickSettingsView: View {
+    @ObservedObject var settings: RecordingSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Resolution")
             ForEach(VideoResolution.available) { resolution in
-                row(title: resolution.rawValue, detail: detail(resolution), selected: resolution == controller.resolution) {
-                    controller.select(resolution: resolution)
+                row(title: resolution.rawValue, detail: detail(resolution), selected: resolution == settings.resolution) {
+                    settings.resolution = resolution
                 }
             }
             Divider().padding(.vertical, 6)
             heading("Frame rate")
-            ForEach(AvailableFpsSettings, id: \.self) { fps in
-                row(title: "\(fps) fps", detail: nil, selected: fps == controller.fps) {
-                    controller.select(fps: fps)
+            ForEach(RecordingSettings.frameRates, id: \.self) { fps in
+                row(title: "\(fps) fps", detail: nil, selected: fps == settings.fps) {
+                    settings.fps = fps
                 }
-                .disabled(fps > controller.cameraFps)
-                .opacity(fps > controller.cameraFps ? 0.4 : 1.0)
+                .disabled(fps > settings.cameraFps)
+                .opacity(fps > settings.cameraFps ? 0.4 : 1.0)
             }
             Divider().padding(.vertical, 6)
-            Toggle(isOn: Binding(get: { controller.photosEnabled }, set: { controller.setPhotosEnabled($0) })) {
+            Toggle(isOn: $settings.photosEnabled) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Photos")
                     Text("One every \(Int(PhotoInterval)) seconds while recording")
@@ -259,17 +269,13 @@ struct RecordingSettingsView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 6)
             Divider().padding(.vertical, 6)
-            Text(estimate.description)
+            Text(settings.sizeEstimate.description)
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 6)
         }
         .padding(.vertical, 10)
         .frame(width: 290)
-    }
-
-    private var estimate: RecordingSizeEstimate {
-        RecordingSizeEstimate(resolution: controller.resolution, fps: controller.fps, takesPhotos: controller.photosEnabled)
     }
 
     private func detail(_ resolution: VideoResolution) -> String {

@@ -73,13 +73,17 @@
 		70D124A12E1800000027BEEF /* VideoResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A12E1800000027BEEF /* VideoResolution.swift */; };
 		70D125A12E1800000027BEEF /* VideoResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A12E1800000027BEEF /* VideoResolution.swift */; };
 		70D124A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */; };
+		70D124A62E1800000027BEEF /* RecordingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A62E1800000027BEEF /* RecordingSettings.swift */; };
 		70D125A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */; };
+		70D125A62E1800000027BEEF /* RecordingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A62E1800000027BEEF /* RecordingSettings.swift */; };
 		70D124A32E1800000027BEEF /* PhotoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A32E1800000027BEEF /* PhotoEncoder.swift */; };
 		70D125A32E1800000027BEEF /* PhotoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A32E1800000027BEEF /* PhotoEncoder.swift */; };
 		70D124A42E1800000027BEEF /* FileSizeCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A42E1800000027BEEF /* FileSizeCounter.swift */; };
 		70D125A42E1800000027BEEF /* FileSizeCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A42E1800000027BEEF /* FileSizeCounter.swift */; };
 		70D124A52E1800000027BEEF /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A52E1800000027BEEF /* GlassStyle.swift */; };
+		70D124A72E1800000027BEEF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A72E1800000027BEEF /* SettingsView.swift */; };
 		70D125A52E1800000027BEEF /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A52E1800000027BEEF /* GlassStyle.swift */; };
+		70D125A72E1800000027BEEF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A72E1800000027BEEF /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -139,9 +143,11 @@
 		DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_StrayScanner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		70D123A12E1800000027BEEF /* VideoResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoResolution.swift; sourceTree = "<group>"; };
 		70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSizeEstimate.swift; sourceTree = "<group>"; };
+		70D123A62E1800000027BEEF /* RecordingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSettings.swift; sourceTree = "<group>"; };
 		70D123A32E1800000027BEEF /* PhotoEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoEncoder.swift; sourceTree = "<group>"; };
 		70D123A42E1800000027BEEF /* FileSizeCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSizeCounter.swift; sourceTree = "<group>"; };
 		70D123A52E1800000027BEEF /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
+		70D123A72E1800000027BEEF /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -207,6 +213,7 @@
 				38C17B22259D1C80006B3FDA /* SessionDetail.swift */,
 				387B57C125EC065600132903 /* InformationView.swift */,
 				70D123A52E1800000027BEEF /* GlassStyle.swift */,
+				70D123A72E1800000027BEEF /* SettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -280,6 +287,7 @@
 				70D123A42E1800000027BEEF /* FileSizeCounter.swift */,
 				70D123A32E1800000027BEEF /* PhotoEncoder.swift */,
 				70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */,
+				70D123A62E1800000027BEEF /* RecordingSettings.swift */,
 				70D123A12E1800000027BEEF /* VideoResolution.swift */,
 			);
 			path = Helpers;
@@ -544,9 +552,11 @@
 				70D1234B2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				70D1235B2E1800000027BEEF /* LocationEncoder.swift in Sources */,
 				70D124A52E1800000027BEEF /* GlassStyle.swift in Sources */,
+				70D124A72E1800000027BEEF /* SettingsView.swift in Sources */,
 				70D124A42E1800000027BEEF /* FileSizeCounter.swift in Sources */,
 				70D124A32E1800000027BEEF /* PhotoEncoder.swift in Sources */,
 				70D124A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */,
+				70D124A62E1800000027BEEF /* RecordingSettings.swift in Sources */,
 				70D124A12E1800000027BEEF /* VideoResolution.swift in Sources */,
 				38C17B13259BE1DA006B3FDA /* Recording+CoreDataProperties.swift in Sources */,
 				38C17B12259BE1DA006B3FDA /* Recording+CoreDataClass.swift in Sources */,
@@ -582,9 +592,11 @@
 				70D1234C2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				70D1235C2E1800000027BEEF /* LocationEncoder.swift in Sources */,
 				70D125A52E1800000027BEEF /* GlassStyle.swift in Sources */,
+				70D125A72E1800000027BEEF /* SettingsView.swift in Sources */,
 				70D125A42E1800000027BEEF /* FileSizeCounter.swift in Sources */,
 				70D125A32E1800000027BEEF /* PhotoEncoder.swift in Sources */,
 				70D125A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */,
+				70D125A62E1800000027BEEF /* RecordingSettings.swift in Sources */,
 				70D125A12E1800000027BEEF /* VideoResolution.swift in Sources */,
 				3863FE6E25FCBB0E00C1DA4F /* Recording+CoreDataProperties.swift in Sources */,
 				3863FE6F25FCBB0E00C1DA4F /* Recording+CoreDataClass.swift in Sources */,
