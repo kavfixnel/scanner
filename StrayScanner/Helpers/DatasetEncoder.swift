@@ -80,7 +80,7 @@ class DatasetEncoder {
     private let photoEncoder: PhotoEncoder
     private let sizeCounter = FileSizeCounter()
     private var metadata: RecordingMetadata
-    private var lastFrame: ARFrame?
+    private var lastFrame: CapturedFrame?
     private var dispatchGroup = DispatchGroup()
     private var savedFrames: Int = 0
     private var frameTiming: FrameTiming
@@ -99,17 +99,17 @@ class DatasetEncoder {
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
 
 
-    init(arConfiguration: ARWorldTrackingConfiguration, settings: RecordingMetadata.Settings) {
-        self.frameTiming = FrameTiming(cameraFps: arConfiguration.videoFormat.framesPerSecond, savedFps: settings.framesPerSecond)
+    init(videoSize: CGSize, cameraFps: Int, settings: RecordingMetadata.Settings) {
+        self.frameTiming = FrameTiming(cameraFps: cameraFps, savedFps: settings.framesPerSecond)
         self.queue = DispatchQueue(label: "encoderQueue")
         
-        let width = arConfiguration.videoFormat.imageResolution.width
-        let height = arConfiguration.videoFormat.imageResolution.height
+        let width = videoSize.width
+        let height = videoSize.height
         var theId: UUID = UUID()
         datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
         self.id = theId
         self.rgbFilePath = datasetDirectory.appendingPathComponent("rgb.mp4")
-        self.rgbEncoder = VideoEncoder(file: self.rgbFilePath, width: width, height: height, framesPerSecond: arConfiguration.videoFormat.framesPerSecond)
+        self.rgbEncoder = VideoEncoder(file: self.rgbFilePath, width: width, height: height, framesPerSecond: cameraFps)
         self.depthFilePath = datasetDirectory.appendingPathComponent("depth", isDirectory: true)
         self.depthEncoder = DepthEncoder(outDirectory: self.depthFilePath)
         let confidenceFilePath = datasetDirectory.appendingPathComponent("confidence", isDirectory: true)
@@ -128,7 +128,7 @@ class DatasetEncoder {
         writeMetadata()
     }
 
-    func add(frame: ARFrame) {
+    func add(frame: CapturedFrame) {
         if !frameTiming.isDue(frame.timestamp) {
             return
         }
@@ -148,13 +148,13 @@ class DatasetEncoder {
                 self.encodingSemaphore.signal()
                 self.dispatchGroup.leave()
             }
-            if let sceneDepth = frame.sceneDepth {
-                self.metadata.depthSize = .init(sceneDepth.depthMap)
+            if let depthMap = frame.depthMap {
+                self.metadata.depthSize = .init(depthMap)
                 // These take the most time, so do them at the same time.
                 DispatchQueue.concurrentPerform(iterations: 2) { index in
                     if index == 0 {
-                        self.depthEncoder.encodeFrame(frame: sceneDepth.depthMap, frameNumber: frameNumber)
-                    } else if let confidence = sceneDepth.confidenceMap {
+                        self.depthEncoder.encodeFrame(frame: depthMap, frameNumber: frameNumber)
+                    } else if let confidence = frame.confidenceMap {
                         self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
                     } else {
                         print("warning: confidence map missing.")
@@ -199,7 +199,7 @@ class DatasetEncoder {
         }
     }
 
-    func add(photo: ARFrame) -> Bool {
+    func add(photo: CapturedFrame) -> Bool {
         return photoEncoder.add(frame: photo)
     }
 
@@ -271,7 +271,7 @@ class DatasetEncoder {
     }
 
     private func writeIntrinsics() {
-        if let cameraMatrix = lastFrame?.camera.intrinsics {
+        if let cameraMatrix = lastFrame?.cameraIntrinsics {
             let rows = cameraMatrix.transpose.columns
             var csv: [String] = []
             for row in [rows.0, rows.1, rows.2] {

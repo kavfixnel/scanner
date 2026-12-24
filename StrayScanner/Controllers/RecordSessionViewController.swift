@@ -284,7 +284,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()
         photoCount = 0
-        let encoder = DatasetEncoder(arConfiguration: configuration, settings: .init(
+        let encoder = DatasetEncoder(videoSize: configuration.videoFormat.imageResolution, cameraFps: configuration.videoFormat.framesPerSecond, settings: .init(
             resolution: settings.resolution.rawValue,
             framesPerSecond: settings.fps,
             photos: settings.photosEnabled,

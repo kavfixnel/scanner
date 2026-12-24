@@ -30,21 +30,21 @@ class OdometryEncoder {
         
     }
 
-    func add(frame: ARFrame, currentFrame: Int) {
+    func add(frame: CapturedFrame, currentFrame: Int) {
         // After a failed write, the last line can be cut off, so nothing may follow it.
         if hasFailed { return }
-        let transform = frame.camera.transform
+        let transform = frame.cameraTransform
         transforms.append(transform)
-        let (xyz, q) = OdometryEncoder.pose(of: frame.camera)
+        let (xyz, q) = OdometryEncoder.pose(of: transform)
         let frameNumber = String(format: "%06d", currentFrame)
 
-        let intrinsics = frame.camera.intrinsics
+        let intrinsics = frame.cameraIntrinsics
         let fx = intrinsics.columns.0.x
         let fy = intrinsics.columns.1.y
         let cx = intrinsics.columns.2.x
         let cy = intrinsics.columns.2.y
 
-        let distortionCenter = frame.capturedDepthData?.cameraCalibrationData?.lensDistortionCenter
+        let distortionCenter = frame.lensDistortionCenter
         let dcx = distortionCenter.map { "\($0.x)" } ?? ""
         let dcy = distortionCenter.map { "\($0.y)" } ?? ""
 
@@ -67,10 +67,10 @@ class OdometryEncoder {
     }
 
     /// Position and rotation (as x, y, z, w) of the camera, in the convention used in the dataset.
-    static func pose(of camera: ARCamera) -> (vector_float3, vector_float4) {
+    static func pose(of cameraTransform: simd_float4x4) -> (vector_float3, vector_float4) {
         let q_AC = simd_quatf(ix: 1.0, iy: 0.0, iz: 0.0, r: 0.0)
-        let q_WA = simd_quatf(camera.transform)
-        return (getTranslation(T: camera.transform), (q_WA * q_AC).vector)
+        let q_WA = simd_quatf(cameraTransform)
+        return (getTranslation(T: cameraTransform), (q_WA * q_AC).vector)
     }
 
     private static func getTranslation(T: simd_float4x4) -> vector_float3 {

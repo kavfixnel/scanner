@@ -38,6 +38,16 @@
                ReferencedContainer = "container:StrayScanner.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5A7E57000000000000000011"
+               BuildableName = "StrayScannerUITests.xctest"
+               BlueprintName = "StrayScannerUITests"
+               ReferencedContainer = "container:StrayScanner.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
