@@ -29,7 +29,7 @@ class PhotoEncoder {
     }
 
     /// Returns false if the photo was skipped because earlier ones are still being written.
-    func add(frame: ARFrame) -> Bool {
+    func add(frame: CapturedFrame) -> Bool {
         guard semaphore.wait(timeout: .now()) == .success else { return false }
         queue.async {
             defer { self.semaphore.signal() }
@@ -52,15 +52,15 @@ class PhotoEncoder {
         }
     }
 
-    private func write(_ frame: ARFrame) throws {
+    private func write(_ frame: CapturedFrame) throws {
         let handle = try openFile()
         let name = String(format: "%06d", savedPhotos)
         let imagePath = photoDirectory.appendingPathComponent(name).appendingPathExtension("jpg")
         try writeImage(frame, to: imagePath)
         sizeCounter.add([imagePath])
 
-        let (position, rotation) = OdometryEncoder.pose(of: frame.camera)
-        let intrinsics = frame.camera.intrinsics
+        let (position, rotation) = OdometryEncoder.pose(of: frame.cameraTransform)
+        let intrinsics = frame.cameraIntrinsics
         let size = RecordingMetadata.ImageSize(frame.capturedImage)
         let line = "\(frame.timestamp), \(name), \(position.x), \(position.y), \(position.z), \(rotation.x), \(rotation.y), \(rotation.z), \(rotation.w), \(intrinsics.columns.0.x), \(intrinsics.columns.1.y), \(intrinsics.columns.2.x), \(intrinsics.columns.2.y), \(size.width), \(size.height)\n"
         try handle.write(contentsOf: line.data(using: .utf8)!)
@@ -68,7 +68,7 @@ class PhotoEncoder {
         photoSize = size
     }
 
-    private func writeImage(_ frame: ARFrame, to url: URL) throws {
+    private func writeImage(_ frame: CapturedFrame, to url: URL) throws {
         let image = CIImage(cvPixelBuffer: frame.capturedImage)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let cgImage = ciContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: colorSpace),

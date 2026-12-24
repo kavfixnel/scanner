@@ -36,6 +36,10 @@ With a free Apple account, the app stops opening after 7 days. Install it again 
 
 [docs/export.md](docs/export.md) explains how to copy recordings to a computer, and [docs/format.md](docs/format.md) describes the files. [docs/performance.md](docs/performance.md) lists how fast the app is, and how to measure it.
 
+## Contributing
+
+Every new feature must have proper unit tests. [docs/testing.md](docs/testing.md) explains how to run them.
+
 ## Related projects
 
 These were made for Stray Scanner recordings:
