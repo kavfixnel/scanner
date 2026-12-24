@@ -25,14 +25,6 @@ let PhotoInterval: TimeInterval = 2.0
 let MaxLocationAge: TimeInterval = 15.0
 let GpsEnabledUserDefaultsKey: String = "GPSEnabled"
 
-enum ViewMode: String, CaseIterable, Identifiable {
-    case camera = "Camera"
-    case blend = "Blend"
-    case lidar = "LiDAR"
-
-    var id: String { rawValue }
-}
-
 class MetalView : UIView {
     override class var layerClass: AnyClass {
         get {
@@ -53,12 +45,9 @@ class MetalView : UIView {
 
 /// Runs the camera session and records it. NewSessionView shows its published state and the controls.
 class RecordSessionViewController : UIViewController, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
-    @Published var viewMode: ViewMode = .blend {
-        didSet { updateDepthOpacity() }
-    }
-    /// How much of the depth map is visible in the blend view, from 0 to 1.
-    @Published var blend: Float = 0.5 {
-        didSet { updateDepthOpacity() }
+    /// How much of the depth map is visible, from 0 for only the camera image to 1 for only the depth map.
+    @Published var depthOpacity: Float = 0.5 {
+        didSet { renderer?.depthOpacity = depthOpacity }
     }
     @Published private(set) var resolution: VideoResolution = .standard
     @Published private(set) var fps: Int = AvailableFpsSettings[0]
@@ -103,7 +92,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         self.dataContext = appDelegate.persistentContainer.newBackgroundContext()
         self.renderer = CameraRenderer(layer: metalView.layer)
-        updateDepthOpacity()
+        renderer?.depthOpacity = depthOpacity
 
         metalView.backgroundColor = .black
         session.delegate = self
@@ -182,14 +171,6 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         photosEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: PhotosEnabledUserDefaultsKey)
         startSession()
-    }
-
-    private func updateDepthOpacity() {
-        switch viewMode {
-            case .camera: renderer?.depthOpacity = 0.0
-            case .blend: renderer?.depthOpacity = blend
-            case .lidar: renderer?.depthOpacity = 1.0
-        }
     }
 
     private func startSession() {

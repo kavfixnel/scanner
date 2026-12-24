@@ -25,8 +25,8 @@ struct NewSessionView: View {
 
     private var isRecording: Bool { controller.startedRecording != nil }
 
-    // The height of the picker and the controls, with the space around them.
-    private let bottomHeight: CGFloat = 160
+    // The height of the slider and the controls, with the space around them.
+    private let bottomHeight: CGFloat = 172
     private let topBarHeight: CGFloat = 44
 
     var body: some View {
@@ -35,7 +35,7 @@ struct NewSessionView: View {
             let image = controller.resolution.size
             let width = min(geometry.size.width, geometry.size.height * image.height / image.width)
             let height = width * image.width / image.height
-            // Ends above the picker if there is room. Taller images start at the top, with the controls over them.
+            // Ends above the slider if there is room. Taller images start at the top, with the controls over them.
             let controlsTop = geometry.size.height - bottomHeight
             let imageTop = max(0, controlsTop - height)
 
@@ -43,7 +43,7 @@ struct NewSessionView: View {
                 RecordSessionManager(controller: controller)
                     .frame(width: width, height: height)
                     .padding(.top, imageTop)
-                if controller.viewMode != .camera {
+                if controller.depthOpacity > 0 {
                     DepthLegend()
                         .padding(.leading, 12)
                         .padding(.top, max(imageTop, topBarHeight) + 12)
@@ -52,10 +52,7 @@ struct NewSessionView: View {
                 VStack(spacing: 16) {
                     topBar
                     Spacer(minLength: 0)
-                    if controller.viewMode == .blend {
-                        blendSlider
-                    }
-                    viewModePicker
+                    depthSlider
                     controls
                 }
                 .padding(.bottom, 16)
@@ -67,17 +64,6 @@ struct NewSessionView: View {
         .onAppear {
             controller.onFinished = { dismiss() }
         }
-    }
-
-    private var viewModePicker: some View {
-        Picker("View", selection: $controller.viewMode) {
-            ForEach(ViewMode.allCases) { mode in
-                Text(mode.rawValue).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .background(.ultraThinMaterial, in: Capsule())
-        .frame(maxWidth: 300)
     }
 
     private var topBar: some View {
@@ -124,22 +110,32 @@ struct NewSessionView: View {
         .background(isRecording ? Color.red : Color(white: 0.17), in: Capsule())
     }
 
-    private var blendSlider: some View {
-        HStack(spacing: 12) {
-            Text("Camera")
-            Slider(value: $controller.blend, in: 0...1) {
+    /// Blends from only the camera image to only the depth map. Tapping a label goes all the way to its end.
+    private var depthSlider: some View {
+        HStack(spacing: 0) {
+            sliderLabel("Camera", depthOpacity: 0)
+            Slider(value: $controller.depthOpacity, in: 0...1) {
                 Text("Blend between camera and LiDAR")
             }
             .tint(.white)
-            Text("LiDAR")
+            sliderLabel("LiDAR", depthOpacity: 1)
         }
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.white)
-        .padding(.horizontal, 16)
         .frame(height: 44)
         .glassCapsule()
         .padding(.horizontal, 16)
-        .padding(.bottom, 14)
+    }
+
+    private func sliderLabel(_ title: String, depthOpacity: Float) -> some View {
+        Button(action: { withAnimation { controller.depthOpacity = depthOpacity } }) {
+            Text(title)
+                .padding(.horizontal, 16)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show only \(title)")
     }
 
     private var controls: some View {
