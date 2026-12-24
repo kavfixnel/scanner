@@ -17,9 +17,18 @@ extension View {
         }
     }
 
-    /// Glass for a control over the camera image. It is darkened, so that white text stays readable over a bright image.
-    func cameraGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
-        glass(in: shape, tint: .black.opacity(0.45), interactive: interactive)
+    /// Glass for a button over the camera image. It is darkened, so that white text stays readable over a bright image.
+    func cameraGlassButton<S: Shape>(in shape: S) -> some View {
+        self.background(.black.opacity(0.3), in: shape)
+            .glass(in: shape, tint: .black.opacity(0.45), interactive: true)
+    }
+
+    /// The same glass for a label. It lies behind the label, because glass changes the colors of the text inside it.
+    func cameraGlassLabel<S: Shape>(in shape: S, tint: Color = .black.opacity(0.45)) -> some View {
+        self.background(.black.opacity(0.3), in: shape)
+            .background {
+                Color.clear.glass(in: shape, tint: tint)
+            }
     }
 
     /// The system's Liquid Glass button style. Before iOS 26, the bordered styles.

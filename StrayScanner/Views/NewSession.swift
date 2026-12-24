@@ -87,7 +87,7 @@ private struct RecordingView: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .cameraGlass(in: Circle(), interactive: true)
+                    .cameraGlassButton(in: Circle())
                     .accessibilityLabel("Back to recordings")
                     Spacer()
                     settingsButton
@@ -121,7 +121,7 @@ private struct RecordingView: View {
         .dynamicTypeSize(...DynamicTypeSize.large)
         .padding(.horizontal, 14)
         .frame(height: 32)
-        .glass(in: Capsule(), tint: isRecording ? .red : .black.opacity(0.45))
+        .cameraGlassLabel(in: Capsule(), tint: isRecording ? .red : .black.opacity(0.45))
     }
 
     private var imageLabels: some View {
@@ -151,7 +151,7 @@ private struct RecordingView: View {
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.white)
         .frame(height: sliderHeight)
-        .cameraGlass(in: Capsule())
+        .cameraGlassLabel(in: Capsule())
         .padding(.horizontal, 16)
     }
 
@@ -181,7 +181,7 @@ private struct RecordingView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .cameraGlass(in: Capsule(), interactive: true)
+        .cameraGlassButton(in: Capsule())
         .accessibilityLabel("Recording settings")
         .accessibilityValue("\(settings.resolution.rawValue), \(settings.fps) frames per second")
         .popover(isPresented: $showingSettings, arrowEdge: .top) {
@@ -199,7 +199,7 @@ private struct RecordingView: View {
         .foregroundStyle(controller.hasGpsFix ? Color.yellow : Color.white)
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .cameraGlass(in: Capsule())
+        .cameraGlassLabel(in: Capsule())
         .accessibilityElement(children: .combine)
     }
 
@@ -232,7 +232,7 @@ private struct DepthLegend: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .cameraGlass(in: Capsule())
+        .cameraGlassLabel(in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Distance colors, from light for near to dark for far")
     }
