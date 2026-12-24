@@ -34,37 +34,38 @@ private struct RecordingView: View {
 
     private var isRecording: Bool { controller.startedRecording != nil }
 
-    // The height of the slider and the controls, with the space around them.
-    private let bottomHeight: CGFloat = 172
     private let topBarHeight: CGFloat = 44
+    private let sliderHeight: CGFloat = 44
+    // The space below the record button, above the home indicator.
+    private let bottomMargin: CGFloat = 23
 
     var body: some View {
         GeometryReader { geometry in
-            // The camera image is in landscape, and is shown upright and whole, as wide as the screen.
+            // Positions are measured from the top of the safe area, so the top of the screen is at a negative one.
+            let screenTop = -geometry.safeAreaInsets.top
+            let recordButtonTop = geometry.size.height - bottomMargin - RecordButton.size
+            // The camera image is in landscape, and is shown upright and whole, as wide as the screen if there is room.
             let image = settings.resolution.size
-            let width = min(geometry.size.width, geometry.size.height * image.height / image.width)
+            let maxHeight = recordButtonTop - 12 - screenTop
+            let width = min(geometry.size.width, maxHeight * image.height / image.width)
             let height = width * image.width / image.height
-            // Ends above the slider if there is room. Taller images start at the top, with the controls over them.
-            let controlsTop = geometry.size.height - bottomHeight
-            let imageTop = max(0, controlsTop - height)
+            // In the middle between the top bar and the record button. Taller images start at the top of the screen, behind the top bar.
+            let freeHeight = recordButtonTop - topBarHeight
+            let imageTop = height <= freeHeight ? topBarHeight + (freeHeight - height) / 2 : screenTop
 
             ZStack(alignment: .top) {
                 RecordSessionManager(controller: controller)
                     .frame(width: width, height: height)
-                    .padding(.top, imageTop)
-                if controller.depthOpacity > 0 {
-                    DepthLegend()
-                        .padding(.leading, 12)
-                        .padding(.top, max(imageTop, topBarHeight) + 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .offset(y: imageTop)
+                topBar
+                imageLabels
+                    .offset(y: max(imageTop, topBarHeight) + 12)
+                depthSlider
+                    .offset(y: imageTop + height - 14 - sliderHeight)
+                RecordButton(isRecording: isRecording) {
+                    controller.toggleRecording()
                 }
-                VStack(spacing: 16) {
-                    topBar
-                    Spacer(minLength: 0)
-                    depthSlider
-                    controls
-                }
-                .padding(.bottom, 16)
+                .offset(y: recordButtonTop)
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         }
@@ -85,10 +86,12 @@ private struct RecordingView: View {
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
                     }
-                    .glassCapsule(interactive: true)
+                    .buttonStyle(.plain)
+                    .cameraGlass(in: Circle(), interactive: true)
                     .accessibilityLabel("Back to recordings")
+                    Spacer()
+                    settingsButton
                 }
-                Spacer()
             }
             timer
         }
@@ -114,9 +117,25 @@ private struct RecordingView: View {
         }
         .font(.headline)
         .monospacedDigit()
+        // The top bar has no room for larger text.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .padding(.horizontal, 14)
         .frame(height: 32)
-        .background(isRecording ? Color.red : Color(white: 0.17), in: Capsule())
+        .glass(in: Capsule(), tint: isRecording ? .red : .black.opacity(0.45))
+    }
+
+    private var imageLabels: some View {
+        HStack {
+            if controller.depthOpacity > 0 {
+                DepthLegend()
+            }
+            Spacer()
+            if settings.gpsEnabled {
+                gpsStatus
+            }
+        }
+        .frame(height: 28)
+        .padding(.horizontal, 16)
     }
 
     /// Blends from only the camera image to only the depth map. Tapping a label goes all the way to its end.
@@ -131,9 +150,8 @@ private struct RecordingView: View {
         }
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.white)
-        .frame(height: 44)
-        // Dark, so that the labels stay readable over a bright image.
-        .background(.black.opacity(0.6), in: Capsule())
+        .frame(height: sliderHeight)
+        .cameraGlass(in: Capsule())
         .padding(.horizontal, 16)
     }
 
@@ -148,43 +166,25 @@ private struct RecordingView: View {
         .accessibilityLabel("Show only \(title)")
     }
 
-    private var controls: some View {
-        ZStack {
-            HStack {
-                settingsButton
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.plain)
-                    .disabled(isRecording)
-                    .opacity(isRecording ? 0.45 : 1.0)
-                Spacer()
-                if settings.gpsEnabled {
-                    gpsStatus
-                }
-            }
-            RecordButton(isRecording: isRecording) {
-                controller.toggleRecording()
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-    }
-
     private var settingsButton: some View {
         Button(action: { showingSettings = true }) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Text("\(settings.resolution.rawValue) · \(settings.fps)")
                 if settings.photosEnabled {
                     Image(systemName: "photo")
                 }
             }
-            .padding(.horizontal, 14)
+            .font(.subheadline.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .padding(.horizontal, 12)
             .frame(height: 44)
             .contentShape(Capsule())
         }
-        .glassCapsule(interactive: true)
+        .buttonStyle(.plain)
+        .cameraGlass(in: Capsule(), interactive: true)
         .accessibilityLabel("Recording settings")
         .accessibilityValue("\(settings.resolution.rawValue), \(settings.fps) frames per second")
-        .popover(isPresented: $showingSettings) {
+        .popover(isPresented: $showingSettings, arrowEdge: .top) {
             RecordingSettingsView(settings: settings)
                 .presentationCompactAdaptation(.popover)
         }
@@ -199,7 +199,7 @@ private struct RecordingView: View {
         .foregroundStyle(controller.hasGpsFix ? Color.yellow : Color.white)
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .background(.black.opacity(0.6), in: Capsule())
+        .cameraGlass(in: Capsule())
         .accessibilityElement(children: .combine)
     }
 
@@ -232,7 +232,7 @@ private struct DepthLegend: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .background(.black.opacity(0.6), in: Capsule())
+        .cameraGlass(in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Distance colors, from light for near to dark for far")
     }
@@ -259,8 +259,8 @@ private struct RecordingSettingsView: View {
                 .opacity(fps > settings.cameraFps ? 0.4 : 1.0)
             }
             Divider().padding(.vertical, 6)
-            toggle("Photos", detail: "One every \(Int(PhotoInterval)) seconds while recording", isOn: $settings.photosEnabled)
-            toggle("GPS", detail: "Saves your location with the recording", isOn: $settings.gpsEnabled)
+            toggle("Photos", detail: "One every \(Int(PhotoInterval)) seconds", isOn: $settings.photosEnabled)
+            toggle("GPS", detail: "Saves your location", isOn: $settings.gpsEnabled)
             Divider().padding(.vertical, 6)
             Text(settings.sizeEstimate.description)
                 .font(.subheadline.weight(.semibold))
@@ -268,7 +268,7 @@ private struct RecordingSettingsView: View {
                 .padding(.vertical, 6)
         }
         .padding(.vertical, 10)
-        .frame(width: 290)
+        .frame(width: 268)
     }
 
     private func detail(_ resolution: VideoResolution) -> String {

@@ -116,7 +116,7 @@ struct SessionList: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassCapsule(interactive: true)
+        .glass(in: Capsule(), interactive: true)
         .padding(.bottom, 8)
     }
 

@@ -74,15 +74,16 @@ struct SessionDetailView: View {
                 .font(.headline)
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .glassButtonStyle(prominent: true)
             .disabled(isCreatingPackage)
 
             Button(role: .destructive, action: { showingDeleteAlert = true }) {
                 Label("Delete", systemImage: "trash")
                     .font(.headline)
+                    .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .glassButtonStyle()
 
             Spacer(minLength: 0)
         }
@@ -93,6 +94,20 @@ struct SessionDetailView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(viewModel.title(recording: recording))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let created = recording.createdAt {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(created.formatted(date: .long, time: .omitted))
+                            .font(.headline)
+                        Text(created.formatted(date: .omitted, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
         .task(loadVideo)
         .onDisappear { player?.pause() }
         .sheet(isPresented: $showingShareSheet) {
