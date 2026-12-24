@@ -126,8 +126,9 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         // Published values arrive just before they are set, so wait for the next turn of the run loop.
         settings.$resolution.removeDuplicates().dropFirst().map { _ in }
             .merge(with: settings.$photosEnabled.removeDuplicates().dropFirst().map { _ in })
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.startSession() }
+            // Restarting the camera blocks the main thread, so let the settings menu show the new choice first.
+            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.updateVideoFormat() }
             .store(in: &settingsObservers)
         settings.$gpsEnabled.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
@@ -148,6 +149,14 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         config.frameSemantics.insert(.sceneDepth)
         arConfiguration = config
         session.run(config, options: [.resetTracking, .removeExistingAnchors])
+    }
+
+    /// Restarts the camera if the chosen settings need another video format.
+    private func updateVideoFormat() {
+        guard startedRecording == nil, let configuration = arConfiguration,
+              let videoFormat = settings.resolution.videoFormat(forPhotos: settings.photosEnabled),
+              videoFormat != configuration.videoFormat else { return }
+        startSession()
     }
 
     // When GPS is on, location updates run whenever this view is visible, so that there is time to get a good fix before recording starts.
@@ -241,6 +250,8 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     }
 
     private func startRecording() {
+        // The settings may have changed just before.
+        updateVideoFormat()
         guard let configuration = arConfiguration else { return }
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()

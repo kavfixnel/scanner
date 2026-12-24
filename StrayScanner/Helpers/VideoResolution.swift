@@ -24,6 +24,20 @@ enum VideoResolution: String, CaseIterable, Identifiable {
 
     /// The fastest format of this size. When photos are taken while recording, prefers one meant for that.
     func videoFormat(forPhotos: Bool) -> ARConfiguration.VideoFormat? {
+        return forPhotos ? Self.photoFormats[self] : Self.formats[self]
+    }
+
+    // Views ask for the formats each time they are drawn, and looking them up is slow, so it is done only once.
+    private static let formats = findFormats(forPhotos: false)
+    private static let photoFormats = findFormats(forPhotos: true)
+
+    private static func findFormats(forPhotos: Bool) -> [VideoResolution: ARConfiguration.VideoFormat] {
+        return Dictionary(uniqueKeysWithValues: allCases.compactMap { resolution in
+            resolution.findVideoFormat(forPhotos: forPhotos).map { (resolution, $0) }
+        })
+    }
+
+    private func findVideoFormat(forPhotos: Bool) -> ARConfiguration.VideoFormat? {
         let formats = ARWorldTrackingConfiguration.supportedVideoFormats.filter {
             $0.imageResolution == size && $0.captureDevicePosition == .back && $0.captureDeviceType == .builtInWideAngleCamera
         }

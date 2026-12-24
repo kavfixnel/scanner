@@ -309,10 +309,13 @@ private struct RecordingSettingsView: View {
                     }
                 }
                 Spacer()
-                if selected {
-                    Image(systemName: "checkmark").fontWeight(.semibold)
-                }
+                // Always there, so that it moves at once instead of fading in and out.
+                Image(systemName: "checkmark")
+                    .fontWeight(.semibold)
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
             }
+            .transaction { $0.animation = nil }
             .padding(.horizontal, 18)
             .frame(minHeight: detail == nil ? 40 : 50)
             .contentShape(Rectangle())
