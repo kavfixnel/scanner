@@ -14,6 +14,7 @@ class IMUEncoder {
     let fileHandle: FileHandle
     private let lock = NSLock()
     private var closed = false
+    private(set) var hasFailed = false
 
     init(url: URL) {
         self.path = url
@@ -35,7 +36,15 @@ class IMUEncoder {
         defer { lock.unlock() }
         // Writing to a closed file would crash.
         if closed { return }
-        self.fileHandle.write(line.data(using: .utf8)!)
+        do {
+            try self.fileHandle.write(contentsOf: line.data(using: .utf8)!)
+        } catch let error {
+            // For example because the storage is full. Printed only once, because there are many of these updates.
+            if !hasFailed {
+                print("Could not write imu data. \(error.localizedDescription)")
+            }
+            hasFailed = true
+        }
     }
 
     func done() {

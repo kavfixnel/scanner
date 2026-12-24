@@ -221,6 +221,9 @@ class DatasetEncoder {
             status = .videoEncodingError
             print("Something went wrong encoding confidence values.")
         }
+        if odometryEncoder.hasFailed || imuEncoder.hasFailed || locationEncoder.hasFailed {
+            status = .videoEncodingError
+        }
     }
 
     /// Removes the files of a recording that ended before the first frame.

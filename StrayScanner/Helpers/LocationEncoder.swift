@@ -14,6 +14,7 @@ class LocationEncoder {
     private let path: URL
     private var fileHandle: FileHandle?
     private var closed = false
+    private(set) var hasFailed = false
 
     init(url: URL) {
         self.path = url
@@ -41,7 +42,12 @@ class LocationEncoder {
         }
 
         let line = "\(timestamp), \(unixTimestamp), \(location.coordinate.latitude), \(location.coordinate.longitude), \(altitude), \(ellipsoidalAltitude), \(location.horizontalAccuracy), \(verticalAccuracy)\n"
-        fileHandle.write(line.data(using: .utf8)!)
+        do {
+            try fileHandle.write(contentsOf: line.data(using: .utf8)!)
+        } catch let error {
+            print("Could not write the location. \(error.localizedDescription)")
+            hasFailed = true
+        }
     }
 
     func done() {

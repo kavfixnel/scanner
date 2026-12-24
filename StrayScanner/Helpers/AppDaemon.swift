@@ -49,8 +49,12 @@ class AppDaemon {
     /// The time from the first to the last recorded frame, or nil if there are no frames.
     private func recordedDuration(_ folder: URL) -> TimeInterval? {
         guard let odometry = try? String(contentsOf: folder.appendingPathComponent("odometry.csv"), encoding: .utf8) else { return nil }
-        let timestamps = odometry.split(separator: "\n").dropFirst().compactMap { line in
-            line.split(separator: ",").first.flatMap { Double($0) }
+        let lines = odometry.split(separator: "\n")
+        let columns = lines.first?.split(separator: ",").count ?? 0
+        let timestamps = lines.dropFirst().compactMap { line -> Double? in
+            // The last line can be cut off.
+            let values = line.split(separator: ",", omittingEmptySubsequences: false)
+            return values.count == columns ? Double(values[0]) : nil
         }
         guard let first = timestamps.first, let last = timestamps.last else { return nil }
         return last - first

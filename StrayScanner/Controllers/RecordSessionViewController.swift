@@ -350,7 +350,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
 
     private func showError() {
         let alert = UIAlertController(title: "Error",
-            message: "Something went wrong when saving the last recording. Its video may be incomplete.",
+            message: "Something went wrong when saving the last recording. Some of its data may be missing. Check that your device has enough free storage.",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Default Action"), style: .default))
         // This view is closing, and nothing can be shown until it is gone.

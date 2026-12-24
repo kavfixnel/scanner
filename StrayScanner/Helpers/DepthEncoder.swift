@@ -37,6 +37,7 @@ class DepthEncoder {
             try data?.write(to: framePath)
         } catch let error {
             print("Could not save depth image \(frameNumber). \(error.localizedDescription)")
+            status = Status.frameEncodingError
         }
     }
     

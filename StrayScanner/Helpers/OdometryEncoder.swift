@@ -15,6 +15,7 @@ class OdometryEncoder {
     let path: URL
     var transforms: [simd_float4x4] = []
     let fileHandle: FileHandle
+    private(set) var hasFailed = false
     
     init(url: URL) {
         self.path = url
@@ -46,7 +47,13 @@ class OdometryEncoder {
         let dcy = distortionCenter.map { "\($0.y)" } ?? ""
 
         let line = "\(frame.timestamp), \(frameNumber), \(xyz.x), \(xyz.y), \(xyz.z), \(q.x), \(q.y), \(q.z), \(q.w), \(fx), \(fy), \(cx), \(cy), \(dcx), \(dcy)\n"
-        self.fileHandle.write(line.data(using: .utf8)!)
+        do {
+            try self.fileHandle.write(contentsOf: line.data(using: .utf8)!)
+        } catch let error {
+            // For example because the storage is full.
+            print("Could not write odometry. \(error.localizedDescription)")
+            hasFailed = true
+        }
     }
 
     func done() {
