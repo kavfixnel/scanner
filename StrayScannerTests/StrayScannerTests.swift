@@ -8,6 +8,7 @@
 
 import XCTest
 import CoreVideo
+import simd
 @testable import StrayScanner
 
 class FrameTimingTests: XCTestCase {
@@ -23,7 +24,7 @@ class FrameTimingTests: XCTestCase {
 
     func testSteadyCamera() {
         for fps in [60, 30, 15, 5, 1] {
-            let expected = stride(from: -1, to: 599, by: 60 / fps).map { $0 }
+            let expected = stride(from: 0, to: 600, by: 60 / fps).map { $0 }
             XCTAssertEqual(videoFrames(steady(60, seconds: 10), cameraFps: 60, savedFps: fps), expected)
         }
     }
@@ -32,7 +33,22 @@ class FrameTimingTests: XCTestCase {
         let frames = videoFrames(steady(30, seconds: 10), cameraFps: 60, savedFps: 30)
         XCTAssertEqual(frames.count, 300)
         // The video still takes 10 seconds.
-        XCTAssertEqual(frames.last, 597)
+        XCTAssertEqual(frames.last, 598)
+    }
+
+    func testSkippedFramesAreCounted() {
+        func skipped(_ timestamps: [Double], savedFps: Int) -> Int {
+            var timing = FrameTiming(cameraFps: 60, savedFps: savedFps)
+            for timestamp in timestamps where timing.isDue(timestamp) { _ = timing.save(timestamp) }
+            return timing.skippedFrames
+        }
+        XCTAssertEqual(FrameTiming(cameraFps: 60, savedFps: 60).skippedFrames, 0)
+        for fps in [60, 30, 15, 5, 1] {
+            XCTAssertEqual(skipped(steady(60, seconds: 10), savedFps: fps), 0)
+        }
+        // The camera delivers only half of the frames.
+        XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 30), 0)
+        XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 60), 299)
     }
 
     func testUnevenTimesNeverRepeatInTheVideo() {
@@ -40,6 +56,66 @@ class FrameTimingTests: XCTestCase {
         let frames = videoFrames(timestamps, cameraFps: 60, savedFps: 60)
         XCTAssertEqual(frames.count, 600)
         XCTAssertTrue(zip(frames, frames.dropFirst()).allSatisfy { $0 < $1 })
+    }
+}
+
+class RecordingFilesTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func makeMetadata() throws -> RecordingMetadata {
+        return RecordingMetadata(
+            settings: .init(resolution: "4K", framesPerSecond: 30, photos: true, gps: false),
+            videoSize: .init(width: 3840, height: 2160),
+            startedAt: Date(timeIntervalSince1970: 0),
+            timeZone: try XCTUnwrap(TimeZone(secondsFromGMT: 3600)))
+    }
+
+    func testMetadataCanBeReadAgain() throws {
+        var metadata = try makeMetadata()
+        try metadata.write(to: directory)
+        XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+
+        metadata.durationSeconds = 12.5
+        metadata.depthSize = .init(width: 256, height: 144)
+        metadata.frames = .init(saved: 370, skipped: 6)
+        metadata.photos = .init(saved: 6, size: .init(width: 4224, height: 2376))
+        try metadata.write(to: directory)
+        XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+    }
+
+    func testMetadataNamesInTheFile() throws {
+        try makeMetadata().write(to: directory)
+        let data = try Data(contentsOf: directory.appendingPathComponent("metadata.json"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["format_version"] as? Int, 2)
+        XCTAssertEqual(json["started_at"] as? String, "1970-01-01T01:00:00+01:00")
+        XCTAssertEqual((json["settings"] as? [String: Any])?["frames_per_second"] as? Int, 30)
+        let device = try XCTUnwrap(json["device"] as? [String: String])
+        XCTAssertEqual(Set(device.keys), ["model", "system_version"])
+        XCTAssertFalse(try XCTUnwrap(device["model"]).isEmpty)
+    }
+
+    func testOldRecordingsHaveNoMetadata() {
+        XCTAssertNil(RecordingMetadata.read(from: directory))
+    }
+
+    func testAccelerationIsInMetersPerSecondSquared() throws {
+        let file = directory.appendingPathComponent("imu.csv")
+        let encoder = IMUEncoder(url: file)
+        encoder.add(timestamp: 1.0, linear: simd_double3(0.0, 0.5, -1.0), angular: simd_double3(0.1, 0.2, 0.3))
+        encoder.done()
+        let row = try XCTUnwrap(String(contentsOf: file, encoding: .utf8).split(separator: "\n").last)
+        let values = row.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        XCTAssertEqual(values, [1.0, 0.0, 4.903325, -9.80665, 0.1, 0.2, 0.3])
     }
 }
 

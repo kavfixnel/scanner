@@ -17,7 +17,9 @@ class PhotoEncoder {
     private let ciContext = CIContext()
     private let sizeCounter: FileSizeCounter
     private var fileHandle: FileHandle?
-    private var savedPhotos: Int = 0
+    // Read these only after done().
+    private(set) var savedPhotos: Int = 0
+    private(set) var photoSize: RecordingMetadata.ImageSize?
     private(set) var hasFailed = false
 
     init(datasetDirectory: URL, sizeCounter: FileSizeCounter) {
@@ -59,11 +61,11 @@ class PhotoEncoder {
 
         let (position, rotation) = OdometryEncoder.pose(of: frame.camera)
         let intrinsics = frame.camera.intrinsics
-        let width = CVPixelBufferGetWidth(frame.capturedImage)
-        let height = CVPixelBufferGetHeight(frame.capturedImage)
-        let line = "\(frame.timestamp), \(name), \(position.x), \(position.y), \(position.z), \(rotation.x), \(rotation.y), \(rotation.z), \(rotation.w), \(intrinsics.columns.0.x), \(intrinsics.columns.1.y), \(intrinsics.columns.2.x), \(intrinsics.columns.2.y), \(width), \(height)\n"
+        let size = RecordingMetadata.ImageSize(frame.capturedImage)
+        let line = "\(frame.timestamp), \(name), \(position.x), \(position.y), \(position.z), \(rotation.x), \(rotation.y), \(rotation.z), \(rotation.w), \(intrinsics.columns.0.x), \(intrinsics.columns.1.y), \(intrinsics.columns.2.x), \(intrinsics.columns.2.y), \(size.width), \(size.height)\n"
         try handle.write(contentsOf: line.data(using: .utf8)!)
         savedPhotos += 1
+        photoSize = size
     }
 
     private func writeImage(_ frame: ARFrame, to url: URL) throws {

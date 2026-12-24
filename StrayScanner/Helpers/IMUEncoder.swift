@@ -10,6 +10,9 @@ import Foundation
 import ARKit
 
 class IMUEncoder {
+    // Core Motion measures acceleration in units of this many m/s^2.
+    private static let standardGravity = 9.80665
+
     let path: URL
     let fileHandle: FileHandle
     private let lock = NSLock()
@@ -30,7 +33,9 @@ class IMUEncoder {
         }
     }
 
+    /// Takes the acceleration in g, as Core Motion delivers it.
     func add(timestamp: Double, linear: simd_double3, angular: simd_double3) {
+        let linear = linear * Self.standardGravity
         let line = "\(timestamp), \(linear.x), \(linear.y), \(linear.z), \(angular.x), \(angular.y), \(angular.z)\n"
         lock.lock()
         defer { lock.unlock() }

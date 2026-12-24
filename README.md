@@ -4,7 +4,7 @@
 
 Spolia records video together with LiDAR depth and the movement of the camera, on an iPhone or iPad with a LiDAR scanner. You get the raw files, so that software on a computer can rebuild the place in 3D.
 
-It is based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray Robots, and records in the same format, with a few optional extra files.
+It is based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray Robots, and records in the same format, with a few extra files and [two corrections](docs/format.md#format-versions): the video lines up with the depth maps, and acceleration is in m/s².
 
 <img src="images/spolia.webp" alt="Design of the app: the camera screen, its settings menu, a running recording, and the list of recordings">
 
@@ -16,6 +16,7 @@ It is based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray 
 - Record in 1080p, 2K or 4K, with 1 to 60 frames per second (up to 30 in 4K).
 - Optionally take a high-resolution photo every 2 seconds while recording.
 - Optionally save your GPS location.
+- Every recording includes a `metadata.json` with its settings, sizes and units.
 - See the size of a recording while it runs, and an estimate per minute before you start.
 
 Photos and GPS are off until you turn them on.

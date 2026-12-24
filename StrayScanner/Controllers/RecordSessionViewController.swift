@@ -284,7 +284,11 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()
         photoCount = 0
-        let encoder = DatasetEncoder(arConfiguration: configuration, framesPerSecond: settings.fps)
+        let encoder = DatasetEncoder(arConfiguration: configuration, settings: .init(
+            resolution: settings.resolution.rawValue,
+            framesPerSecond: settings.fps,
+            photos: settings.photosEnabled,
+            gps: settings.gpsEnabled))
         datasetEncoder = encoder
         // Updates can be sparse when standing still, so begin with the most recent fix.
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {

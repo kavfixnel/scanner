@@ -17,13 +17,16 @@ import os
 /// because the camera delivers fewer frames when the device is hot.
 struct FrameTiming {
     private let cameraFps: Double
+    private let savedFps: Double
     private let minInterval: TimeInterval
     private var firstTimestamp: TimeInterval?
     private var lastTimestamp: TimeInterval?
-    private var videoFrame: Int = -2
+    private var videoFrame: Int = -1
+    private var savedFrames: Int = 0
 
     init(cameraFps: Int, savedFps: Int) {
         self.cameraFps = Double(cameraFps)
+        self.savedFps = Double(savedFps)
         // Half a camera frame less, because the times between frames vary a little.
         self.minInterval = savedFps >= cameraFps ? 0.0 : 1.0 / Double(savedFps) - 0.5 / Double(cameraFps)
     }
@@ -34,13 +37,25 @@ struct FrameTiming {
     }
 
     /// Call this for each saved frame. Returns its time in the video, counted in camera frames.
-    /// The first one is at -1, as in all earlier recordings.
+    /// The first one is at 0. It was at -1 in format version 1, and video players skipped it.
     mutating func save(_ timestamp: TimeInterval) -> Int {
         let first = firstTimestamp ?? timestamp
         firstTimestamp = first
         lastTimestamp = timestamp
-        videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()) - 1, videoFrame + 1)
+        savedFrames += 1
+        videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()), videoFrame + 1)
         return videoFrame
+    }
+
+    /// The time from the first to the last saved frame.
+    var duration: TimeInterval {
+        guard let first = firstTimestamp, let last = lastTimestamp else { return 0.0 }
+        return last - first
+    }
+
+    /// How many frames are missing for the chosen frame rate, because the camera or the app was too slow.
+    var skippedFrames: Int {
+        return max(0, Int((duration * savedFps).rounded()) + 1 - savedFrames)
     }
 }
 
@@ -60,6 +75,7 @@ class DatasetEncoder {
     private let locationEncoder: LocationEncoder
     private let photoEncoder: PhotoEncoder
     private let sizeCounter = FileSizeCounter()
+    private var metadata: RecordingMetadata
     private var lastFrame: ARFrame?
     private var dispatchGroup = DispatchGroup()
     private var savedFrames: Int = 0
@@ -79,8 +95,8 @@ class DatasetEncoder {
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
 
 
-    init(arConfiguration: ARWorldTrackingConfiguration, framesPerSecond: Int) {
-        self.frameTiming = FrameTiming(cameraFps: arConfiguration.videoFormat.framesPerSecond, savedFps: framesPerSecond)
+    init(arConfiguration: ARWorldTrackingConfiguration, settings: RecordingMetadata.Settings) {
+        self.frameTiming = FrameTiming(cameraFps: arConfiguration.videoFormat.framesPerSecond, savedFps: settings.framesPerSecond)
         self.queue = DispatchQueue(label: "encoderQueue")
         
         let width = arConfiguration.videoFormat.imageResolution.width
@@ -103,6 +119,9 @@ class DatasetEncoder {
         self.gpsPath = datasetDirectory.appendingPathComponent("gps.csv", isDirectory: false)
         self.locationEncoder = LocationEncoder(url: self.gpsPath)
         self.photoEncoder = PhotoEncoder(datasetDirectory: datasetDirectory, sizeCounter: sizeCounter)
+        self.metadata = RecordingMetadata(settings: settings, videoSize: .init(width: Int(width), height: Int(height)))
+        // Written again with the rest of the details at the end, but the app can be closed before that.
+        writeMetadata()
     }
 
     func add(frame: ARFrame) {
@@ -126,6 +145,7 @@ class DatasetEncoder {
                 self.dispatchGroup.leave()
             }
             if let sceneDepth = frame.sceneDepth {
+                self.metadata.depthSize = .init(sceneDepth.depthMap)
                 // These take the most time, so do them at the same time.
                 DispatchQueue.concurrentPerform(iterations: 2) { index in
                     if index == 0 {
@@ -210,6 +230,10 @@ class DatasetEncoder {
         self.locationEncoder.done()
         self.photoEncoder.done()
         writeIntrinsics()
+        metadata.durationSeconds = frameTiming.duration
+        metadata.frames = .init(saved: savedFrames, skipped: frameTiming.skippedFrames)
+        metadata.photos = .init(saved: photoEncoder.savedPhotos, size: photoEncoder.photoSize)
+        writeMetadata()
         if case .error = rgbEncoder.status {
             status = .videoEncodingError
         }
@@ -231,6 +255,15 @@ class DatasetEncoder {
         if savedFrames > 0 { return false }
         try? FileManager.default.removeItem(at: datasetDirectory)
         return true
+    }
+
+    private func writeMetadata() {
+        do {
+            try metadata.write(to: datasetDirectory)
+        } catch let error {
+            print("Could not write the metadata. \(error.localizedDescription)")
+            status = .videoEncodingError
+        }
     }
 
     private func writeIntrinsics() {

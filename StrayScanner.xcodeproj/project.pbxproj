@@ -77,7 +77,9 @@
 		70D125A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */; };
 		70D125A62E1800000027BEEF /* RecordingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A62E1800000027BEEF /* RecordingSettings.swift */; };
 		70D124A32E1800000027BEEF /* PhotoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A32E1800000027BEEF /* PhotoEncoder.swift */; };
+		70D124C12E1800000027BEEF /* RecordingMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123C12E1800000027BEEF /* RecordingMetadata.swift */; };
 		70D125A32E1800000027BEEF /* PhotoEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A32E1800000027BEEF /* PhotoEncoder.swift */; };
+		70D125C12E1800000027BEEF /* RecordingMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123C12E1800000027BEEF /* RecordingMetadata.swift */; };
 		70D124A42E1800000027BEEF /* FileSizeCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A42E1800000027BEEF /* FileSizeCounter.swift */; };
 		70D124AF2E1800000027BEEF /* FrameProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123AF2E1800000027BEEF /* FrameProcessor.swift */; };
 		70D124BF2E1800000027BEEF /* Signposts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123BF2E1800000027BEEF /* Signposts.swift */; };
@@ -147,6 +149,7 @@
 		70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSizeEstimate.swift; sourceTree = "<group>"; };
 		70D123A62E1800000027BEEF /* RecordingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSettings.swift; sourceTree = "<group>"; };
 		70D123A32E1800000027BEEF /* PhotoEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoEncoder.swift; sourceTree = "<group>"; };
+		70D123C12E1800000027BEEF /* RecordingMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingMetadata.swift; sourceTree = "<group>"; };
 		70D123A42E1800000027BEEF /* FileSizeCounter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSizeCounter.swift; sourceTree = "<group>"; };
 		70D123AF2E1800000027BEEF /* FrameProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameProcessor.swift; sourceTree = "<group>"; };
 		70D123BF2E1800000027BEEF /* Signposts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signposts.swift; sourceTree = "<group>"; };
@@ -290,6 +293,7 @@
 				70D123AF2E1800000027BEEF /* FrameProcessor.swift */,
 				70D123BF2E1800000027BEEF /* Signposts.swift */,
 				70D123A32E1800000027BEEF /* PhotoEncoder.swift */,
+				70D123C12E1800000027BEEF /* RecordingMetadata.swift */,
 				70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */,
 				70D123A62E1800000027BEEF /* RecordingSettings.swift */,
 				70D123A12E1800000027BEEF /* VideoResolution.swift */,
@@ -560,6 +564,7 @@
 				70D124AF2E1800000027BEEF /* FrameProcessor.swift in Sources */,
 				70D124BF2E1800000027BEEF /* Signposts.swift in Sources */,
 				70D124A32E1800000027BEEF /* PhotoEncoder.swift in Sources */,
+				70D124C12E1800000027BEEF /* RecordingMetadata.swift in Sources */,
 				70D124A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */,
 				70D124A62E1800000027BEEF /* RecordingSettings.swift in Sources */,
 				70D124A12E1800000027BEEF /* VideoResolution.swift in Sources */,
@@ -601,6 +606,7 @@
 				70D125AF2E1800000027BEEF /* FrameProcessor.swift in Sources */,
 				70D125BF2E1800000027BEEF /* Signposts.swift in Sources */,
 				70D125A32E1800000027BEEF /* PhotoEncoder.swift in Sources */,
+				70D125C12E1800000027BEEF /* RecordingMetadata.swift in Sources */,
 				70D125A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */,
 				70D125A62E1800000027BEEF /* RecordingSettings.swift in Sources */,
 				70D125A12E1800000027BEEF /* VideoResolution.swift in Sources */,
