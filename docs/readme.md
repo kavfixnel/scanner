@@ -1,7 +1,6 @@
-![Stray Toolkit](/images/stray-logo.png)
-# Stray Scanner
+# Spolia
 
-Stray Scanner is an iOS app for collecting RGB-D datasets. It can be downloaded from the [App Store](https://apps.apple.com/us/app/stray-scanner/id1557051662).
+Spolia is an iOS app for collecting RGB-D datasets, based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray Robots. The [README](/README.md) explains how to install it.
 
 The recorded datasets contain:
 - color images
@@ -10,6 +9,7 @@ The recorded datasets contain:
 - camera position estimates for each frame
 - camera calibration matrix
 - IMU measurements
+- high-resolution photos and GPS locations, if turned on
 
 The datasets can be exported using the instructions found [here](/docs/export.md).
 
