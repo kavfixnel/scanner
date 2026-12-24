@@ -355,7 +355,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
             recording.setValue(encoder.id, forKey: "id")
             recording.setValue(duration, forKey: "duration")
             recording.setValue(started, forKey: "createdAt")
-            recording.setValue(ScanNames.next(), forKey: "name")
+            recording.setValue((try? ScanNames.next(in: context)) ?? "Scan", forKey: "name")
             recording.setValue(encoder.rgbFilePath.relativeString, forKey: "rgbFilePath")
             recording.setValue(encoder.depthFilePath.relativeString, forKey: "depthFilePath")
             do {

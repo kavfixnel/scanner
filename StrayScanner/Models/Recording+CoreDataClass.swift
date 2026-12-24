@@ -65,8 +65,10 @@ public class Recording: NSManagedObject {
 enum ScanNames {
     private static let key = "LastScanNumber"
 
-    static func next(defaults: UserDefaults = .standard) -> String {
-        let number = defaults.integer(forKey: key) + 1
+    static func next(in context: NSManagedObjectContext, defaults: UserDefaults = .standard) throws -> String {
+        // iOS stores the last number with a delay, so it can be too low after a crash. The names in the list show that.
+        let used = try context.fetch(NSFetchRequest<Recording>(entityName: "Recording")).compactMap { number(in: $0.name) }.max() ?? 0
+        let number = max(defaults.integer(forKey: key), used) + 1
         defaults.set(number, forKey: key)
         return "Scan \(number)"
     }
@@ -76,11 +78,20 @@ enum ScanNames {
         guard defaults.object(forKey: key) == nil else { return }
         let request = NSFetchRequest<Recording>(entityName: "Recording")
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
-        for recording in try context.fetch(request) {
-            recording.name = next(defaults: defaults)
+        for recording in try context.fetch(request) where isOldName(recording.name) {
+            recording.name = try next(in: context, defaults: defaults)
         }
         if context.hasChanges {
             try context.save()
         }
+    }
+
+    private static func isOldName(_ name: String?) -> Bool {
+        return name?.wholeMatch(of: /Recording \d+|Recovered recording/) != nil
+    }
+
+    /// The number in a name such as "Scan 12". Leaves out very long numbers, which only a user can have typed.
+    private static func number(in name: String?) -> Int? {
+        return name?.wholeMatch(of: /Scan (\d{1,6})/).flatMap { Int($0.1) }
     }
 }

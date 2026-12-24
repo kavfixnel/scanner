@@ -262,9 +262,31 @@ class RecordingNamesTests: XCTestCase {
         }
     }
 
-    func testNumbersCountUp() {
-        XCTAssertEqual(ScanNames.next(defaults: defaults), "Scan 1")
-        XCTAssertEqual(ScanNames.next(defaults: defaults), "Scan 2")
+    private func nextName() throws -> String {
+        return try ScanNames.next(in: container.viewContext, defaults: defaults)
+    }
+
+    func testNumbersOfDeletedRecordingsAreNotUsedAgain() throws {
+        let recording = try addRecording(nextName())
+        XCTAssertEqual(recording.name, "Scan 1")
+        container.viewContext.delete(recording)
+        try container.viewContext.save()
+        XCTAssertEqual(try nextName(), "Scan 2")
+    }
+
+    func testNumbersDontRepeatIfTheLastOneWasLost() throws {
+        try addRecording("Scan 9")
+        try addRecording("Scan 10")
+        try addRecording("Scan 99999999999999999999")
+        try addRecording("Living room")
+        XCTAssertEqual(try nextName(), "Scan 11")
+    }
+
+    func testNamesSurviveIfTheLastNumberWasLost() throws {
+        let renamed = try addRecording("Living room")
+        let numbered = try addRecording("Scan 7")
+        try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
+        XCTAssertEqual(try [renamed, numbered].map(savedName), ["Living room", "Scan 7"])
     }
 
     func testOldRecordingsAreNumberedOldestFirst() throws {
@@ -273,7 +295,7 @@ class RecordingNamesTests: XCTestCase {
         let middle = try addRecording("Recovered recording", secondsAgo: 20.0)
         try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
         XCTAssertEqual(try [oldest, middle, newest].map(savedName), ["Scan 1", "Scan 2", "Scan 3"])
-        XCTAssertEqual(ScanNames.next(defaults: defaults), "Scan 4")
+        XCTAssertEqual(try nextName(), "Scan 4")
     }
 
     func testChangedNamesAreKeptAtTheNextStart() throws {

@@ -43,7 +43,7 @@ class AppDaemon {
                 recording.setValue(UUID(), forKey: "id")
                 recording.setValue(duration, forKey: "duration")
                 recording.setValue(try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date(), forKey: "createdAt")
-                recording.setValue(ScanNames.next(), forKey: "name")
+                recording.setValue(try ScanNames.next(in: context), forKey: "name")
                 recording.setValue("\(name)/rgb.mp4", forKey: "rgbFilePath")
                 recording.setValue("\(name)/depth/", forKey: "depthFilePath")
             }
