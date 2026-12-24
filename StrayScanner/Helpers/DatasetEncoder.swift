@@ -23,6 +23,7 @@ struct FrameTiming {
     private var lastTimestamp: TimeInterval?
     private var videoFrame: Int = -1
     private var savedFrames: Int = 0
+    private var elapsedCameraFrames: Double = 0.0
 
     init(cameraFps: Int, savedFps: Int) {
         self.cameraFps = Double(cameraFps)
@@ -41,6 +42,8 @@ struct FrameTiming {
     mutating func save(_ timestamp: TimeInterval) -> Int {
         let first = firstTimestamp ?? timestamp
         firstTimestamp = first
+        // Rounded for each step, because the camera is often a little slower than its nominal frame rate, which would add up.
+        elapsedCameraFrames += ((timestamp - (lastTimestamp ?? timestamp)) * cameraFps).rounded()
         lastTimestamp = timestamp
         savedFrames += 1
         videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()), videoFrame + 1)
@@ -55,7 +58,8 @@ struct FrameTiming {
 
     /// How many frames are missing for the chosen frame rate, because the camera or the app was too slow.
     var skippedFrames: Int {
-        return max(0, Int((duration * savedFps).rounded()) + 1 - savedFrames)
+        if savedFrames == 0 { return 0 }
+        return max(0, Int((elapsedCameraFrames * savedFps / cameraFps).rounded()) + 1 - savedFrames)
     }
 }
 

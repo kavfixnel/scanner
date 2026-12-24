@@ -46,6 +46,9 @@ class FrameTimingTests: XCTestCase {
         for fps in [60, 30, 15, 5, 1] {
             XCTAssertEqual(skipped(steady(60, seconds: 10), savedFps: fps), 0)
         }
+        // A real camera is a little slower than 60 fps. That doesn't add up to skipped frames in a long recording.
+        XCTAssertEqual(skipped(steady(59.97, seconds: 600), savedFps: 60), 0)
+        XCTAssertEqual(skipped(steady(59.97, seconds: 600), savedFps: 30), 0)
         // The camera delivers only half of the frames.
         XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 30), 0)
         XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 60), 299)
