@@ -12,6 +12,8 @@ import ARKit
 class IMUEncoder {
     let path: URL
     let fileHandle: FileHandle
+    private let lock = NSLock()
+    private var closed = false
 
     init(url: URL) {
         self.path = url
@@ -29,10 +31,17 @@ class IMUEncoder {
 
     func add(timestamp: Double, linear: simd_double3, angular: simd_double3) {
         let line = "\(timestamp), \(linear.x), \(linear.y), \(linear.z), \(angular.x), \(angular.y), \(angular.z)\n"
+        lock.lock()
+        defer { lock.unlock() }
+        // Writing to a closed file would crash.
+        if closed { return }
         self.fileHandle.write(line.data(using: .utf8)!)
     }
 
     func done() {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
         do {
             try self.fileHandle.close()
         } catch let error {

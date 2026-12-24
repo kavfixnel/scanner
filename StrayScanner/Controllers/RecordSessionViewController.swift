@@ -124,6 +124,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         updateSizeTimer?.invalidate()
         locationManager.stopUpdatingLocation()
         frameProcessor?.stop()
+        stopRawIMU()
         datasetEncoder = nil
     }
 
@@ -163,7 +164,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
 
     /// Restarts the camera if the chosen settings need another video format.
     private func updateVideoFormat() {
-        guard startedRecording == nil, let configuration = arConfiguration,
+        guard !isFinished, startedRecording == nil, let configuration = arConfiguration,
               let videoFormat = settings.resolution.videoFormat(forPhotos: settings.photosEnabled),
               videoFormat != configuration.videoFormat else { return }
         startSession()
@@ -309,11 +310,12 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
             imuQueue.waitUntilAllOperationsAreFinished()
             encoder.wrapUp()
             DispatchQueue.main.async {
-                switch encoder.status {
-                    case .allGood:
-                        self.saveRecording(started, duration, encoder)
-                    case .videoEncodingError, .directoryCreationError:
+                if !encoder.deleteIfEmpty() {
+                    // Also list a recording with an error, because the rest of its files can still be useful.
+                    self.saveRecording(started, duration, encoder)
+                    if encoder.status != .allGood {
                         self.showError()
+                    }
                 }
                 signposter.endInterval("Save recording", interval)
                 if backgroundTask != .invalid {
@@ -348,7 +350,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
 
     private func showError() {
         let alert = UIAlertController(title: "Error",
-            message: "Something went wrong when encoding video. This should not have happened. You might want to file a bug report.",
+            message: "Something went wrong when saving the last recording. Its video may be incomplete.",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Default Action"), style: .default))
         // This view is closing, and nothing can be shown until it is gone.

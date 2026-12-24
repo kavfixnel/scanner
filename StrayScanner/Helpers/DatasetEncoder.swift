@@ -13,6 +13,37 @@ import CoreMotion
 import CoreLocation
 import os
 
+/// Chooses which camera frames are saved, and their times in the video. It goes by the timestamps and doesn't count frames,
+/// because the camera delivers fewer frames when the device is hot.
+struct FrameTiming {
+    private let cameraFps: Double
+    private let minInterval: TimeInterval
+    private var firstTimestamp: TimeInterval?
+    private var lastTimestamp: TimeInterval?
+    private var videoFrame: Int = -2
+
+    init(cameraFps: Int, savedFps: Int) {
+        self.cameraFps = Double(cameraFps)
+        // Half a camera frame less, because the times between frames vary a little.
+        self.minInterval = savedFps >= cameraFps ? 0.0 : 1.0 / Double(savedFps) - 0.5 / Double(cameraFps)
+    }
+
+    func isDue(_ timestamp: TimeInterval) -> Bool {
+        guard let last = lastTimestamp else { return true }
+        return timestamp - last >= minInterval
+    }
+
+    /// Call this for each saved frame. Returns its time in the video, counted in camera frames.
+    /// The first one is at -1, as in all earlier recordings.
+    mutating func save(_ timestamp: TimeInterval) -> Int {
+        let first = firstTimestamp ?? timestamp
+        firstTimestamp = first
+        lastTimestamp = timestamp
+        videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()) - 1, videoFrame + 1)
+        return videoFrame
+    }
+}
+
 class DatasetEncoder {
     enum Status {
         case allGood
@@ -32,11 +63,7 @@ class DatasetEncoder {
     private var lastFrame: ARFrame?
     private var dispatchGroup = DispatchGroup()
     private var savedFrames: Int = 0
-    private let cameraFps: Double
-    private let minFrameInterval: TimeInterval // Frames that come sooner after the previous one are not saved.
-    private var firstTimestamp: TimeInterval?
-    private var lastTimestamp: TimeInterval?
-    private var videoFrame: Int = -2
+    private var frameTiming: FrameTiming
     private let encodingSemaphore = DispatchSemaphore(value: 3) // Limit queued frames to avoid ARFrame retention
     public let id: UUID
     public let rgbFilePath: URL // Relative to app document directory.
@@ -53,9 +80,7 @@ class DatasetEncoder {
 
 
     init(arConfiguration: ARWorldTrackingConfiguration, framesPerSecond: Int) {
-        self.cameraFps = Double(arConfiguration.videoFormat.framesPerSecond)
-        // Half a camera frame less, because the times between frames vary a little.
-        self.minFrameInterval = 1.0 / Double(framesPerSecond) - 0.5 / cameraFps
+        self.frameTiming = FrameTiming(cameraFps: arConfiguration.videoFormat.framesPerSecond, savedFps: framesPerSecond)
         self.queue = DispatchQueue(label: "encoderQueue")
         
         let width = arConfiguration.videoFormat.imageResolution.width
@@ -81,8 +106,7 @@ class DatasetEncoder {
     }
 
     func add(frame: ARFrame) {
-        // Goes by the time and not by counting, because the camera delivers fewer frames when the device is hot.
-        if let last = lastTimestamp, frame.timestamp - last < minFrameInterval {
+        if !frameTiming.isDue(frame.timestamp) {
             return
         }
         // Drop frame if encoding is backed up to avoid accumulating ARFrame references.
@@ -90,8 +114,7 @@ class DatasetEncoder {
             signposter.emitEvent("Skipped frame")
             return
         }
-        lastTimestamp = frame.timestamp
-        let videoFrame = nextVideoFrame(timestamp: frame.timestamp)
+        let videoFrame = frameTiming.save(frame.timestamp)
         let frameNumber: Int = savedFrames
         savedFrames = savedFrames + 1
         dispatchGroup.enter()
@@ -103,11 +126,15 @@ class DatasetEncoder {
                 self.dispatchGroup.leave()
             }
             if let sceneDepth = frame.sceneDepth {
-                self.depthEncoder.encodeFrame(frame: sceneDepth.depthMap, frameNumber: frameNumber)
-                if let confidence = sceneDepth.confidenceMap {
-                    self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
-                } else {
-                    print("warning: confidence map missing.")
+                // These take the most time, so do them at the same time.
+                DispatchQueue.concurrentPerform(iterations: 2) { index in
+                    if index == 0 {
+                        self.depthEncoder.encodeFrame(frame: sceneDepth.depthMap, frameNumber: frameNumber)
+                    } else if let confidence = sceneDepth.confidenceMap {
+                        self.confidenceEncoder.encodeFrame(frame: confidence, frameNumber: frameNumber)
+                    } else {
+                        print("warning: confidence map missing.")
+                    }
                 }
             } else {
                 print("warning: scene depth missing.")
@@ -120,14 +147,6 @@ class DatasetEncoder {
         }
     }
     
-    /// The time of a frame in the video, counted in camera frames. The first one is at -1, as in all earlier recordings.
-    private func nextVideoFrame(timestamp: TimeInterval) -> Int {
-        let first = firstTimestamp ?? timestamp
-        firstTimestamp = first
-        videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()) - 1, videoFrame + 1)
-        return videoFrame
-    }
-
     func addRawAccelerometer(data: CMAccelerometerData) {
         let acceleration = simd_double3(data.acceleration.x, data.acceleration.y, data.acceleration.z)
         latestAccelerometerData = (timestamp: data.timestamp, data: acceleration)
@@ -191,26 +210,24 @@ class DatasetEncoder {
         self.locationEncoder.done()
         self.photoEncoder.done()
         writeIntrinsics()
-        switch self.rgbEncoder.status {
-            case .allGood:
-                status = .allGood
-            case .error:
-                status = .videoEncodingError
+        if case .error = rgbEncoder.status {
+            status = .videoEncodingError
         }
-        switch self.depthEncoder.status {
-            case .allGood:
-                status = .allGood
-            case .frameEncodingError:
-                status = .videoEncodingError
-                print("Something went wrong encoding depth.")
+        if case .frameEncodingError = depthEncoder.status {
+            status = .videoEncodingError
+            print("Something went wrong encoding depth.")
         }
-        switch self.confidenceEncoder.status {
-            case .allGood:
-                status = .allGood
-            case .encodingError:
-                status = .videoEncodingError
-                print("Something went wrong encoding confidence values.")
+        if case .encodingError = confidenceEncoder.status {
+            status = .videoEncodingError
+            print("Something went wrong encoding confidence values.")
         }
+    }
+
+    /// Removes the files of a recording that ended before the first frame.
+    func deleteIfEmpty() -> Bool {
+        if savedFrames > 0 { return false }
+        try? FileManager.default.removeItem(at: datasetDirectory)
+        return true
     }
 
     private func writeIntrinsics() {

@@ -101,12 +101,15 @@ class VideoEncoder {
             videoWriter.finishWriting {
                 finished.signal()
             }
-            if finished.wait(timeout: .now() + 20.0) == .timedOut {
-                print("Finishing the video takes very long.")
+            if finished.wait(timeout: .now() + 20.0) == .timedOut || videoWriter.status != .completed {
+                print("Could not finish the video. \(videoWriter.error?.localizedDescription ?? "")")
+                self.status = .error
             }
             self.videoWriter = nil
             videoWriterInput = nil
             videoAdapter = nil
+        } else {
+            self.status = .error
         }
     }
 

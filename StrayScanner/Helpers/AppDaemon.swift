@@ -17,6 +17,45 @@ class AppDaemon {
         dataContext = appDelegate.persistentContainer.viewContext
     }
 
+    /// Adds recordings to the list that are missing there, because the app ended before they were completely saved.
+    public func recoverRecordings() {
+        guard let context = dataContext,
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        do {
+            let request = NSFetchRequest<Recording>(entityName: "Recording")
+            let known = Set(try context.fetch(request).compactMap { $0.absoluteRgbPath()?.deletingLastPathComponent().lastPathComponent })
+            let folders = try FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: [.creationDateKey])
+            for folder in folders {
+                let name = folder.lastPathComponent
+                guard name.range(of: "^[0-9a-f]{10}$", options: .regularExpression) != nil, !known.contains(name),
+                      FileManager.default.fileExists(atPath: folder.appendingPathComponent("rgb.mp4").path),
+                      let duration = recordedDuration(folder) else { continue }
+                let recording = Recording(context: context)
+                recording.setValue(UUID(), forKey: "id")
+                recording.setValue(duration, forKey: "duration")
+                recording.setValue(try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date(), forKey: "createdAt")
+                recording.setValue("Recovered recording", forKey: "name")
+                recording.setValue("\(name)/rgb.mp4", forKey: "rgbFilePath")
+                recording.setValue("\(name)/depth/", forKey: "depthFilePath")
+            }
+            if context.hasChanges {
+                try context.save()
+            }
+        } catch let error {
+            print("Could not look for missing recordings. \(error.localizedDescription)")
+        }
+    }
+
+    /// The time from the first to the last recorded frame, or nil if there are no frames.
+    private func recordedDuration(_ folder: URL) -> TimeInterval? {
+        guard let odometry = try? String(contentsOf: folder.appendingPathComponent("odometry.csv"), encoding: .utf8) else { return nil }
+        let timestamps = odometry.split(separator: "\n").dropFirst().compactMap { line in
+            line.split(separator: ",").first.flatMap { Double($0) }
+        }
+        guard let first = timestamps.first, let last = timestamps.last else { return nil }
+        return last - first
+    }
+
     public func removeDeletedEntries() {
         let request = NSFetchRequest<NSManagedObject>(entityName: "Recording")
         do {
