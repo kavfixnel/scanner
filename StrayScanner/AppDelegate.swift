@@ -19,7 +19,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         SampleRecordings.replaceAllIfRequested(in: persistentContainer.viewContext)
         #endif
         appDaemon = AppDaemon(appDelegate: self)
+        appDaemon?.nameOldRecordings()
         appDaemon?.recoverRecordings()
+        TemporaryFiles.removeLeftovers()
         return true
     }
 

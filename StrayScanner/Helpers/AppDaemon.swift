@@ -17,6 +17,15 @@ class AppDaemon {
         dataContext = appDelegate.persistentContainer.viewContext
     }
 
+    public func nameOldRecordings() {
+        guard let context = dataContext else { return }
+        do {
+            try ScanNames.nameOldRecordings(in: context)
+        } catch let error {
+            print("Could not name the old recordings. \(error.localizedDescription)")
+        }
+    }
+
     /// Adds recordings to the list that are missing there, because the app ended before they were completely saved.
     public func recoverRecordings() {
         guard let context = dataContext,
@@ -34,7 +43,7 @@ class AppDaemon {
                 recording.setValue(UUID(), forKey: "id")
                 recording.setValue(duration, forKey: "duration")
                 recording.setValue(try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date(), forKey: "createdAt")
-                recording.setValue("Recovered recording", forKey: "name")
+                recording.setValue(try ScanNames.next(in: context), forKey: "name")
                 recording.setValue("\(name)/rgb.mp4", forKey: "rgbFilePath")
                 recording.setValue("\(name)/depth/", forKey: "depthFilePath")
             }

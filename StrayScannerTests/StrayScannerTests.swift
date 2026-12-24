@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import CoreData
 import CoreVideo
 import simd
 @testable import StrayScanner
@@ -216,5 +217,147 @@ class RecordingDetailsTests: XCTestCase {
     func testVideoDescription() {
         XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 1920, height: 1440), frameRate: 29.97), "2K, 30 fps")
         XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 640, height: 480), frameRate: 0), "640 × 480")
+    }
+}
+
+class RecordingNamesTests: XCTestCase {
+    private var container: NSPersistentContainer!
+    private var defaults: UserDefaults!
+    private var suite: String!
+
+    override func setUpWithError() throws {
+        // The model of the running app, because loading it a second time would make the class of its recordings ambiguous.
+        let app = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate)
+        container = NSPersistentContainer(name: "Test", managedObjectModel: app.persistentContainer.managedObjectModel)
+        let store = NSPersistentStoreDescription()
+        store.type = NSInMemoryStoreType
+        container.persistentStoreDescriptions = [store]
+        var loadError: Error?
+        container.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError)
+
+        suite = UUID().uuidString
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    override func tearDownWithError() throws {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    @discardableResult
+    private func addRecording(_ name: String, secondsAgo: Double = 0.0) throws -> Recording {
+        let recording = Recording(context: container.viewContext)
+        recording.id = UUID()
+        recording.name = name
+        recording.createdAt = Date(timeIntervalSinceNow: -secondsAgo)
+        try container.viewContext.save()
+        return recording
+    }
+
+    /// The name as it was saved, and not only changed in memory.
+    private func savedName(_ recording: Recording) throws -> String? {
+        let context = container.newBackgroundContext()
+        return try context.performAndWait {
+            try XCTUnwrap(context.existingObject(with: recording.objectID) as? Recording).name
+        }
+    }
+
+    private func nextName() throws -> String {
+        return try ScanNames.next(in: container.viewContext, defaults: defaults)
+    }
+
+    func testNumbersOfDeletedRecordingsAreNotUsedAgain() throws {
+        let recording = try addRecording(nextName())
+        XCTAssertEqual(recording.name, "Scan 1")
+        container.viewContext.delete(recording)
+        try container.viewContext.save()
+        XCTAssertEqual(try nextName(), "Scan 2")
+    }
+
+    func testNumbersDontRepeatIfTheLastOneWasLost() throws {
+        try addRecording("Scan 9")
+        try addRecording("Scan 10")
+        try addRecording("Scan 99999999999999999999")
+        try addRecording("Living room")
+        XCTAssertEqual(try nextName(), "Scan 11")
+    }
+
+    func testNamesSurviveIfTheLastNumberWasLost() throws {
+        let renamed = try addRecording("Living room")
+        let numbered = try addRecording("Scan 7")
+        try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
+        XCTAssertEqual(try [renamed, numbered].map(savedName), ["Living room", "Scan 7"])
+    }
+
+    func testOldRecordingsAreNumberedOldestFirst() throws {
+        let newest = try addRecording("Recording 1", secondsAgo: 10.0)
+        let oldest = try addRecording("Recording 1", secondsAgo: 30.0)
+        let middle = try addRecording("Recovered recording", secondsAgo: 20.0)
+        try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
+        XCTAssertEqual(try [oldest, middle, newest].map(savedName), ["Scan 1", "Scan 2", "Scan 3"])
+        XCTAssertEqual(try nextName(), "Scan 4")
+    }
+
+    func testChangedNamesAreKeptAtTheNextStart() throws {
+        let recording = try addRecording("Recording 1")
+        try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
+        recording.rename(to: "Recording 5")
+        try ScanNames.nameOldRecordings(in: container.viewContext, defaults: defaults)
+        XCTAssertEqual(try savedName(recording), "Recording 5")
+    }
+
+    func testRenamingSavesTheTrimmedName() throws {
+        let recording = try addRecording("Scan 1")
+        recording.rename(to: "  Living room\n")
+        XCTAssertEqual(recording.displayName, "Living room")
+        XCTAssertEqual(try savedName(recording), "Living room")
+    }
+
+    func testAnEmptyNameChangesNothing() throws {
+        let recording = try addRecording("Scan 1")
+        recording.rename(to: "")
+        recording.rename(to: "  \n")
+        XCTAssertEqual(try savedName(recording), "Scan 1")
+    }
+}
+
+class TemporaryFilesTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testOnlyFilesOfTheAppAreRemoved() throws {
+        let deletedRecording = UUID().uuidString
+        let folder = directory.appendingPathComponent(deletedRecording, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["\(deletedRecording)/rgb.mp4", "0123456789.zip", "abcdef0123.zip", "other.zip", "0123456789.zip.part", "system.cache"] {
+            try Data([1]).write(to: directory.appendingPathComponent(name))
+        }
+
+        let leftovers = TemporaryFiles.leftovers(in: directory)
+        XCTAssertEqual(Set(leftovers.map(\.lastPathComponent)), [deletedRecording, "0123456789.zip", "abcdef0123.zip"])
+
+        TemporaryFiles.remove(leftovers)
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(Set(remaining), ["other.zip", "0123456789.zip.part", "system.cache"])
+    }
+
+    func testRemovesLeftoversInTheBackground() throws {
+        let archive = directory.appendingPathComponent("0123456789.zip")
+        try Data([1]).write(to: archive)
+        TemporaryFiles.removeLeftovers(in: directory)
+        let removed = expectation(for: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: archive.path) }, evaluatedWith: nil)
+        wait(for: [removed], timeout: 10.0)
+    }
+
+    func testMissingFolder() {
+        XCTAssertEqual(TemporaryFiles.leftovers(in: directory.appendingPathComponent("missing")), [])
     }
 }

@@ -348,7 +348,6 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
     }
 
     private func saveRecording(_ started: Date, _ duration: TimeInterval, _ encoder: DatasetEncoder) {
-        let sessionCount = countSessions()
         let context: NSManagedObjectContext = dataContext
         context.performAndWait {
             let entity = NSEntityDescription.entity(forEntityName: "Recording", in: context)!
@@ -356,7 +355,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
             recording.setValue(encoder.id, forKey: "id")
             recording.setValue(duration, forKey: "duration")
             recording.setValue(started, forKey: "createdAt")
-            recording.setValue("Recording \(sessionCount)", forKey: "name")
+            recording.setValue((try? ScanNames.next(in: context)) ?? "Scan", forKey: "name")
             recording.setValue(encoder.rgbFilePath.relativeString, forKey: "rgbFilePath")
             recording.setValue(encoder.depthFilePath.relativeString, forKey: "depthFilePath")
             do {
@@ -447,17 +446,5 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
             self.onFinished?()
         }))
         self.present(alert, animated: true)
-    }
-    
-    private func countSessions() -> Int {
-        guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return 0 }
-        let request = NSFetchRequest<NSManagedObject>(entityName: "Recording")
-        do {
-            let fetched: [NSManagedObject] = try appDelegate.persistentContainer.viewContext.fetch(request)
-            return fetched.count
-        } catch let error {
-            print("Could not fetch sessions for counting. \(error.localizedDescription)")
-        }
-        return 0
     }
 }
