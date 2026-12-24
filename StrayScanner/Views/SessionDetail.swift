@@ -79,7 +79,8 @@ struct SessionDetailView: View {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: deleteItem)
         } message: {
-            Text("The video and all its scan data are removed from this iPhone.")
+            let frees = details?.size.map { "This frees \($0.fileSizeText). " } ?? ""
+            Text(frees + "The video and all its scan data are removed from this iPhone.")
         }
         .alert("Export Failed", isPresented: Binding(
             get: { shareError != nil },
