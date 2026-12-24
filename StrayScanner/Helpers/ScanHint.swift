@@ -1,0 +1,150 @@
+//
+//  ScanHint.swift
+//  StrayScanner
+//
+
+import CoreVideo
+import Foundation
+import ImageIO
+import simd
+
+/// Tells the user while recording what to change, because problems with a scan are otherwise only noticed later.
+enum ScanHint: CaseIterable {
+    // The most urgent one comes first.
+    case slowDown
+    case addLight
+    case moveCloser
+
+    var title: String {
+        switch self {
+            case .slowDown: return "Slow down"
+            case .addLight: return "Add more light"
+            case .moveCloser: return "Move closer"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+            case .slowDown: return "tortoise.fill"
+            case .addLight: return "sun.max.fill"
+            case .moveCloser: return "arrow.down.right.and.arrow.up.left"
+        }
+    }
+
+    /// The problem has to last this many seconds before the hint is shown.
+    fileprivate var delay: TimeInterval {
+        return self == .slowDown ? 0.3 : 1.0
+    }
+}
+
+/// Decides from the camera frames which hint to show. The limits come from real recordings of rooms, where hints should be rare.
+struct ScanHintDetector {
+    /// In meters per second. Normal scanning stays below 0.6.
+    static let maxSpeed: Float = 0.8
+    /// In degrees per second. Normal scanning stays below 50.
+    static let maxTurnRate: Float = 60.0
+    /// ISO times exposure time in seconds. The camera of an iPhone 17 Pro exposes for 1/100 s, so this is ISO 5000. Lit rooms need at most 3200.
+    static let maxExposure: Double = 50.0
+    /// In meters. The LiDAR sensor doesn't reach farther.
+    static let maxDistance: Float = 5.0
+
+    // Speed is measured over this many seconds. It is shorter than the delay of the hint, so a single jump of the tracking shows no hint.
+    private static let speedInterval: TimeInterval = 0.25
+    // Light and distance change slowly, so they are not checked in each frame.
+    private static let checkInterval: TimeInterval = 0.25
+    // The problem has to be gone for this many seconds before the hint disappears.
+    private static let clearDelay: TimeInterval = 1.5
+    // After a longer time without frames, for example because of a phone call, everything starts anew.
+    private static let maxGap: TimeInterval = 0.5
+
+    private(set) var hint: ScanHint?
+    private var poses: [(time: TimeInterval, transform: simd_float4x4)] = []
+    private var lastCheck: TimeInterval?
+    private var isDark = false
+    private var isFar = false
+    // The problems that lasted long enough, and since when the others differ from that.
+    private var problems: Set<ScanHint> = []
+    private var changes: [ScanHint: TimeInterval] = [:]
+
+    /// Returns the hint to show after this frame. `movesTooFast` is true when the tracking reports it.
+    mutating func add(_ frame: CapturedFrame, movesTooFast: Bool = false) -> ScanHint? {
+        let time = frame.timestamp
+        if let last = poses.last, time - last.time > Self.maxGap || time < last.time {
+            self = ScanHintDetector()
+        }
+        let isFast = isMovingFast(time, frame.cameraTransform) || movesTooFast
+        if lastCheck.map({ time - $0 >= Self.checkInterval }) ?? true {
+            lastCheck = time
+            isDark = Self.isDark(exif: frame.exifData)
+            isFar = frame.depthMap.map(Self.isFar) ?? false
+        }
+        update(.slowDown, isFast, time)
+        update(.addLight, isDark, time)
+        update(.moveCloser, isFar, time)
+        // A hint stays until its problem is solved, so that they don't alternate.
+        if hint.map({ !problems.contains($0) }) ?? true {
+            hint = ScanHint.allCases.first { problems.contains($0) }
+        }
+        return hint
+    }
+
+    private mutating func update(_ hint: ScanHint, _ isProblem: Bool, _ time: TimeInterval) {
+        let isKnown = problems.contains(hint)
+        guard isProblem != isKnown else {
+            changes[hint] = nil
+            return
+        }
+        let start = changes[hint] ?? time
+        changes[hint] = start
+        guard time - start >= (isKnown ? Self.clearDelay : hint.delay) else { return }
+        changes[hint] = nil
+        if isProblem {
+            problems.insert(hint)
+        } else {
+            problems.remove(hint)
+        }
+    }
+
+    private mutating func isMovingFast(_ time: TimeInterval, _ transform: simd_float4x4) -> Bool {
+        poses.append((time, transform))
+        // Keep one pose that is at least as old as the interval.
+        while poses.count > 2 && time - poses[1].time >= Self.speedInterval {
+            poses.removeFirst()
+        }
+        let first = poses[0]
+        guard time - first.time >= Self.speedInterval else { return false }
+        let seconds = Float(time - first.time)
+        let distance = simd_distance(first.transform.columns.3, transform.columns.3)
+        let turn = (simd_quatf(first.transform).inverse * simd_quatf(transform)).normalized
+        // The same rotation can be written with both signs. This takes the shorter way.
+        let degrees = 2 * acos(min(1, abs(turn.real))) * 180 / .pi
+        return distance / seconds > Self.maxSpeed || degrees / seconds > Self.maxTurnRate
+    }
+
+    static func isDark(exif: [String: Any]) -> Bool {
+        guard let iso = (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [NSNumber])?.first?.doubleValue,
+              let seconds = (exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue else { return false }
+        return iso * seconds >= maxExposure
+    }
+
+    /// True if more than half of the depth map is out of reach.
+    static func isFar(depthMap: CVPixelBuffer) -> Bool {
+        guard CVPixelBufferGetPixelFormatType(depthMap) == kCVPixelFormatType_DepthFloat32,
+              CVPixelBufferLockBaseAddress(depthMap, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(depthMap) else { return false }
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(depthMap)
+        // A part of the pixels is enough.
+        let step = 4
+        var count = 0
+        var far = 0
+        for y in stride(from: 0, to: CVPixelBufferGetHeight(depthMap), by: step) {
+            let row = (base + y * bytesPerRow).assumingMemoryBound(to: Float32.self)
+            for x in stride(from: 0, to: CVPixelBufferGetWidth(depthMap), by: step) {
+                count += 1
+                if row[x] > maxDistance { far += 1 }
+            }
+        }
+        return far * 2 > count
+    }
+}

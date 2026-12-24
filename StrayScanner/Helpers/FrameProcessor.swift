@@ -10,6 +10,8 @@ import os
 class FrameProcessor: NSObject, ARSessionDelegate {
     /// Called on the main thread when a photo is being saved.
     var onPhoto: (() -> Void)?
+    /// Called on the main thread when another hint, or none, should be shown while recording.
+    var onHint: ((ScanHint?) -> Void)?
 
     // The other properties are only used on this queue. The session delivers its frames there.
     let queue = DispatchQueue(label: "frameQueue", qos: .userInitiated)
@@ -23,6 +25,7 @@ class FrameProcessor: NSObject, ARSessionDelegate {
     private var takesPhotos: Bool = false
     private var isTakingPhoto: Bool = false
     private var lastPhotoTimestamp: TimeInterval?
+    private var hintDetector = ScanHintDetector()
     private var formatChange: OSSignpostIntervalState?
 
     init(renderer: CameraRenderer) {
@@ -49,6 +52,7 @@ class FrameProcessor: NSObject, ARSessionDelegate {
             self.takesPhotos = takesPhotos
             self.isTakingPhoto = false
             self.lastPhotoTimestamp = nil
+            self.hintDetector = ScanHintDetector()
         }
     }
 
@@ -71,6 +75,19 @@ class FrameProcessor: NSObject, ARSessionDelegate {
             if takesPhotos {
                 takePhotoIfNeeded(session: session, encoder: encoder, timestamp: frame.timestamp)
             }
+            updateHint(frame)
+        }
+    }
+
+    private func updateHint(_ frame: ARFrame) {
+        var movesTooFast = false
+        if case .limited(.excessiveMotion) = frame.camera.trackingState {
+            movesTooFast = true
+        }
+        let previous = hintDetector.hint
+        let hint = hintDetector.add(frame, movesTooFast: movesTooFast)
+        if hint != previous {
+            DispatchQueue.main.async { self.onHint?(hint) }
         }
     }
 

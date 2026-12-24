@@ -54,6 +54,8 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
     @Published private(set) var startedRecording: Date?
     /// The size of the files of the current recording so far.
     @Published private(set) var recordedBytes: Int64 = 0
+    /// What to change for a better scan. Only while recording.
+    @Published private(set) var hint: ScanHint?
     /// Called when a recording is done and the view can be closed.
     var onFinished: (() -> Void)?
 
@@ -87,6 +89,10 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         frameProcessor.onPhoto = { [weak self] in
             guard let self = self, self.startedRecording != nil else { return }
             self.photoCount += 1
+        }
+        frameProcessor.onHint = { [weak self] hint in
+            guard let self = self, self.startedRecording != nil else { return }
+            self.hint = hint
         }
         self.frameProcessor = frameProcessor
 
@@ -314,6 +320,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         let duration = Date().timeIntervalSince(started)
         isFinished = true
         startedRecording = nil
+        hint = nil
         datasetEncoder = nil
         updateSizeTimer?.invalidate()
         frameProcessor?.stop()
