@@ -152,13 +152,15 @@ private struct RecordingView: View {
         ZStack {
             HStack {
                 settingsButton
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .disabled(isRecording)
+                    .opacity(isRecording ? 0.45 : 1.0)
                 Spacer()
-                gpsButton
+                if settings.gpsEnabled {
+                    gpsStatus
+                }
             }
-            .font(.subheadline.weight(.semibold))
-            .buttonStyle(.plain)
-            .disabled(isRecording)
-            .opacity(isRecording ? 0.45 : 1.0)
             RecordButton(isRecording: isRecording) {
                 controller.toggleRecording()
             }
@@ -188,18 +190,17 @@ private struct RecordingView: View {
         }
     }
 
-    private var gpsButton: some View {
-        Button(action: { settings.gpsEnabled.toggle() }) {
-            HStack(spacing: 6) {
-                Image(systemName: settings.gpsEnabled ? "location.fill" : "location.slash")
-                Text(controller.gpsLabel)
-            }
-            .foregroundStyle(controller.hasGpsFix ? Color.yellow : Color.white)
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .contentShape(Capsule())
+    private var gpsStatus: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "location.fill")
+            Text(controller.gpsLabel)
         }
-        .glassCapsule(interactive: true)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(controller.hasGpsFix ? Color.yellow : Color.white)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(.black.opacity(0.6), in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 
     private func formatTime(_ interval: TimeInterval) -> String {
@@ -258,16 +259,8 @@ private struct RecordingSettingsView: View {
                 .opacity(fps > settings.cameraFps ? 0.4 : 1.0)
             }
             Divider().padding(.vertical, 6)
-            Toggle(isOn: $settings.photosEnabled) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Photos")
-                    Text("One every \(Int(PhotoInterval)) seconds while recording")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 6)
+            toggle("Photos", detail: "One every \(Int(PhotoInterval)) seconds while recording", isOn: $settings.photosEnabled)
+            toggle("GPS", detail: "Saves your location with the recording", isOn: $settings.gpsEnabled)
             Divider().padding(.vertical, 6)
             Text(settings.sizeEstimate.description)
                 .font(.subheadline.weight(.semibold))
@@ -281,6 +274,19 @@ private struct RecordingSettingsView: View {
     private func detail(_ resolution: VideoResolution) -> String {
         let maxFps = resolution.videoFormat(forPhotos: false)?.framesPerSecond ?? 0
         return "\(Int(resolution.size.width)) × \(Int(resolution.size.height)), up to \(maxFps) fps"
+    }
+
+    private func toggle(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 6)
     }
 
     private func heading(_ text: String) -> some View {

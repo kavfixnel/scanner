@@ -105,11 +105,10 @@ The `photos/` directory contains high resolution photos, taken about every two s
 | fx, fy, cx, cy | Focal lengths and principal point, in pixels of the photo |
 | width, height | Size of the photo in pixels |
 
-The GPS button on the recording screen shows the current state. GPS is off by default. Tap the button before recording to turn GPS on or off. The app remembers the setting, and asks for location access the first time GPS is turned on.
+GPS is off by default. Turn it on or off in the settings menu of the recording screen before recording. The app remembers the setting, and asks for location access the first time GPS is turned on. While GPS is on, the recording screen shows its status:
 
-| Button | Meaning |
+| Status | Meaning |
 |---|---|
 | GPS ±5 m | GPS is recorded, with the current horizontal accuracy |
 | GPS coarse | Precise Location is turned off for the app in the iOS settings, so fixes are rare and can be off by kilometers |
 | No GPS | There is no recent fix, or the app has no location access |
-| GPS off | GPS is turned off, and no location is saved with the recording |

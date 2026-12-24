@@ -17,7 +17,7 @@ import Combine
 
 // Seconds between two photos while recording.
 let PhotoInterval: TimeInterval = 2.0
-// Locations older than this many seconds are not recorded, and the GPS button shows that there is no signal.
+// Locations older than this many seconds are not recorded, and the GPS status shows that there is no signal.
 let MaxLocationAge: TimeInterval = 15.0
 
 class MetalView : UIView {
@@ -399,7 +399,12 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
                 UIApplication.shared.open(url)
             }
         }))
-        self.present(alert, animated: true)
+        // The settings popover is usually still open, and only the topmost view controller can show an alert.
+        var presenter: UIViewController = view.window?.rootViewController ?? self
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        presenter.present(alert, animated: true)
     }
 
     private func showUnsupportedAlert() {
