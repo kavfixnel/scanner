@@ -35,14 +35,13 @@ class IMUEncoder {
         lock.lock()
         defer { lock.unlock() }
         // Writing to a closed file would crash.
-        if closed { return }
+        // After a failed write, the last line can be cut off, so nothing may follow it.
+        if closed || hasFailed { return }
         do {
             try self.fileHandle.write(contentsOf: line.data(using: .utf8)!)
         } catch let error {
-            // For example because the storage is full. Printed only once, because there are many of these updates.
-            if !hasFailed {
-                print("Could not write imu data. \(error.localizedDescription)")
-            }
+            // For example because the storage is full.
+            print("Could not write imu data. \(error.localizedDescription)")
             hasFailed = true
         }
     }

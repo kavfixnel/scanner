@@ -22,7 +22,8 @@ class LocationEncoder {
 
     func add(location: CLLocation) {
         // A negative horizontal accuracy means that the coordinate is invalid.
-        guard location.horizontalAccuracy >= 0, let fileHandle = openFile() else { return }
+        // After a failed write, the last line can be cut off, so nothing may follow it.
+        guard !hasFailed, location.horizontalAccuracy >= 0, let fileHandle = openFile() else { return }
 
         // CLLocation uses wall clock time, while ARKit and CoreMotion timestamps are seconds since boot.
         // Convert, so that all the files in the dataset share the same clock.

@@ -31,6 +31,8 @@ class OdometryEncoder {
     }
 
     func add(frame: ARFrame, currentFrame: Int) {
+        // After a failed write, the last line can be cut off, so nothing may follow it.
+        if hasFailed { return }
         let transform = frame.camera.transform
         transforms.append(transform)
         let (xyz, q) = OdometryEncoder.pose(of: frame.camera)

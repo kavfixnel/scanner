@@ -18,6 +18,7 @@ class PhotoEncoder {
     private let sizeCounter: FileSizeCounter
     private var fileHandle: FileHandle?
     private var savedPhotos: Int = 0
+    private(set) var hasFailed = false
 
     init(datasetDirectory: URL, sizeCounter: FileSizeCounter) {
         self.sizeCounter = sizeCounter
@@ -35,6 +36,7 @@ class PhotoEncoder {
                     try self.write(frame)
                 } catch let error {
                     print("Could not save photo. \(error.localizedDescription)")
+                    self.hasFailed = true
                 }
             }
         }

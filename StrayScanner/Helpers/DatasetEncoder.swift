@@ -221,7 +221,7 @@ class DatasetEncoder {
             status = .videoEncodingError
             print("Something went wrong encoding confidence values.")
         }
-        if odometryEncoder.hasFailed || imuEncoder.hasFailed || locationEncoder.hasFailed {
+        if odometryEncoder.hasFailed || imuEncoder.hasFailed || locationEncoder.hasFailed || photoEncoder.hasFailed {
             status = .videoEncodingError
         }
     }

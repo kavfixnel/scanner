@@ -47,7 +47,7 @@ class VideoEncoder {
 
     func add(frame: VideoEncoderInput, currentFrame: Int) {
         previousFrame = currentFrame
-        while !videoWriterInput!.isReadyForMoreMediaData {
+        while videoWriter?.status == .writing && !videoWriterInput!.isReadyForMoreMediaData {
             print("Sleeping.")
             Thread.sleep(until: Date() + TimeInterval(0.01))
         }
