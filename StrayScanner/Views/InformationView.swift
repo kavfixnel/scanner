@@ -34,7 +34,7 @@ struct InformationView: View {
                 Text("With a cable, find the recordings in Finder: select your device, then Files > Spolia. On Windows, use iTunes.")
             }
             Section {
-                Link("Stray Scanner source code", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
+                Link("Spolia source code", destination: URL(string: "https://github.com/kavfixnel/scanner")!)
                 NavigationLink("License") {
                     LicenseView()
                 }
