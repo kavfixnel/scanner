@@ -173,3 +173,48 @@ class SpeedTests: XCTestCase {
         return buffer
     }
 }
+
+class RecordingDetailsTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("photos"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func write(_ text: String, to name: String) throws {
+        try text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    func testMostAccurateFixIsShown() throws {
+        try write("""
+        timestamp, unix_timestamp, latitude, longitude, altitude, ellipsoidal_altitude, horizontal_accuracy, vertical_accuracy
+        1.0, 2.0, 10.0, 20.0, , , 30.0,
+        2.0, 3.0, 10.5, 20.5, 1.0, 2.0, 4.5, 3.0
+        3.0, 4.0, 11.0, 21.0, 1.0, 2.0, 1
+        """, to: "gps.csv")
+        XCTAssertEqual(RecordingDetails.place(in: directory), RecordingDetails.Place(latitude: 10.5, longitude: 20.5, accuracy: 4.5))
+    }
+
+    func testRecordingWithoutGpsAndPhotos() {
+        XCTAssertNil(RecordingDetails.place(in: directory))
+        XCTAssertEqual(RecordingDetails.countPhotos(in: directory), 0)
+    }
+
+    func testSizeCountsAllFolders() throws {
+        try write("12345", to: "odometry.csv")
+        try write("123", to: "photos/000000.jpg")
+        XCTAssertEqual(RecordingSizes.measure(directory), 8)
+        XCTAssertEqual(RecordingDetails.countPhotos(in: directory), 1)
+        XCTAssertNil(RecordingSizes.measure(directory.appendingPathComponent("missing")))
+    }
+
+    func testVideoDescription() {
+        XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 1920, height: 1440), frameRate: 29.97), "2K, 30 fps")
+        XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 640, height: 480), frameRate: 0), "640 × 480")
+    }
+}

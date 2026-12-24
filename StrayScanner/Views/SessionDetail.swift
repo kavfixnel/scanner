@@ -7,92 +7,36 @@
 //
 
 import SwiftUI
-import AVKit
-import CoreData
-
-class SessionDetailViewModel: ObservableObject {
-    private var dataContext: NSManagedObjectContext?
-
-    init() {
-        let appDelegate = UIApplication.shared.delegate as? AppDelegate
-        self.dataContext = appDelegate?.persistentContainer.viewContext
-    }
-    
-    func title(recording: Recording) -> String {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateStyle = .long
-        dateFormatter.timeStyle = .short
-        
-        if let created = recording.createdAt {
-            return dateFormatter.string(from: created)
-        } else {
-            return recording.name ?? "Recording"
-        }
-    }
-
-    func delete(recording: Recording) {
-        recording.deleteFiles()
-        self.dataContext?.delete(recording)
-        do {
-            try self.dataContext?.save()
-        } catch let error as NSError {
-            print("Could not save recording. \(error), \(error.userInfo)")
-        }
-    }
-}
+import MapKit
 
 struct SessionDetailView: View {
-    @StateObject private var viewModel = SessionDetailViewModel()
     let recording: Recording
     @Environment(\.dismiss) private var dismiss
     @State private var showingShareSheet = false
     @State private var showingDeleteAlert = false
     @State private var tempPackageURL: URL?
     @State private var isCreatingPackage = false
-    @State private var player: AVPlayer?
-    @State private var videoAspectRatio: CGFloat = 3.0 / 4.0
+    @StateObject private var playback = VideoPlayback()
+    @State private var details: RecordingDetails?
     @State private var shareError: String?
 
     var body: some View {
-        VStack(spacing: 12) {
-            VideoPlayer(player: player)
-                .aspectRatio(videoAspectRatio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 12)
-
-            Button(action: shareItem) {
-                HStack(spacing: 8) {
-                    if isCreatingPackage {
-                        ProgressView()
-                        Text("Preparing ZIP…")
-                    } else {
-                        Image(systemName: "square.and.arrow.up")
-                        Text("Share")
-                    }
+        ScrollView {
+            VStack(spacing: 18) {
+                // Not taller than this, so that the details below are visible without scrolling.
+                RecordingVideo(playback: playback)
+                    .frame(maxHeight: 400)
+                detailRows
+                if let place = details?.place {
+                    location(place)
                 }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
             }
-            .glassButtonStyle(prominent: true)
-            .disabled(isCreatingPackage)
-
-            Button(role: .destructive, action: { showingDeleteAlert = true }) {
-                Label("Delete", systemImage: "trash")
-                    .font(.headline)
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity)
-            }
-            .glassButtonStyle()
-
-            Spacer(minLength: 0)
+            .padding(16)
+            .frame(maxWidth: .infinity)
         }
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(viewModel.title(recording: recording))
+        .safeAreaInset(edge: .bottom) { buttons }
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let created = recording.createdAt {
@@ -108,8 +52,17 @@ struct SessionDetailView: View {
                 }
             }
         }
-        .task(loadVideo)
-        .onDisappear { player?.pause() }
+        .task {
+            if let url = recording.absoluteRgbPath() {
+                await playback.load(url)
+            }
+        }
+        .task {
+            if let directory = recording.directoryPath() {
+                details = await RecordingDetails.load(from: directory)
+            }
+        }
+        .onDisappear { playback.pause() }
         .sheet(isPresented: $showingShareSheet) {
             if let packageURL = tempPackageURL {
                 ShareSheet(activityItems: [packageURL]) { activityType, completed, returnedItems, activityError in
@@ -138,27 +91,97 @@ struct SessionDetailView: View {
         }
     }
 
-    /// The video is stored in landscape, as the camera sensor delivers it. This turns it upright for playback, without changing the file.
-    @Sendable
-    private func loadVideo() async {
-        guard player == nil, let url = recording.absoluteRgbPath() else { return }
-        do {
-            let asset = AVURLAsset(url: url)
-            guard let source = try await asset.loadTracks(withMediaType: .video).first else { return }
-            let (size, timeRange) = try await source.load(.naturalSize, .timeRange)
-            let composition = AVMutableComposition()
-            guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
-            try track.insertTimeRange(timeRange, of: source, at: .zero)
-            track.preferredTransform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0)
-            videoAspectRatio = size.height / size.width
-            player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
-        } catch let error {
-            print("Could not load video. \(error.localizedDescription)")
+    private var title: String {
+        return recording.createdAt?.formatted(date: .long, time: .shortened) ?? recording.name ?? "Recording"
+    }
+
+    private var detailRows: some View {
+        VStack(spacing: 0) {
+            detailRow("Length", recording.durationText)
+            Divider().padding(.leading, 16)
+            detailRow("Size", details?.size?.fileSizeText ?? "–")
+            Divider().padding(.leading, 16)
+            detailRow("Video", details?.video ?? "–")
+            if let count = details?.photoCount, count > 0 {
+                Divider().padding(.leading, 16)
+                detailRow("Photos", count.formatted())
+            }
+            if let folder = recording.directoryPath()?.lastPathComponent {
+                Divider().padding(.leading, 16)
+                detailRow("Folder", folder)
+                    .textSelection(.enabled)
+            }
+        }
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26))
+    }
+
+    private func detailRow(_ name: String, _ value: String) -> some View {
+        LabeledContent(name, value: value)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+    }
+
+    private func location(_ place: RecordingDetails.Place) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Location")
+                .font(.title3.weight(.bold))
+                .padding(.leading, 16)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                let meters = max(400.0, place.accuracy * 5.0)
+                Map(initialPosition: .region(MKCoordinateRegion(center: place.coordinate, latitudinalMeters: meters, longitudinalMeters: meters)),
+                    interactionModes: []) {
+                    MapCircle(center: place.coordinate, radius: place.accuracy)
+                        .foregroundStyle(.blue.opacity(0.16))
+                    Marker("Recording", coordinate: place.coordinate)
+                }
+                .frame(height: 180)
+                .allowsHitTesting(false)
+                detailRow("GPS accuracy", "about \(Int(place.accuracy.rounded(.up))) m")
+            }
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 26))
         }
     }
 
+    private var buttons: some View {
+        HStack(spacing: 12) {
+            Button(action: shareItem) {
+                HStack(spacing: 8) {
+                    if isCreatingPackage {
+                        ProgressView()
+                        Text("Preparing ZIP…")
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Share")
+                    }
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+            }
+            .glassButtonStyle(prominent: true)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(isCreatingPackage)
+
+            Button(action: { showingDeleteAlert = true }) {
+                Image(systemName: "trash")
+                    .font(.title3)
+                    .foregroundStyle(.red)
+                    .frame(width: 50, height: 50)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glass(in: Circle(), interactive: true)
+            .accessibilityLabel("Delete recording")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
     func deleteItem() {
-        viewModel.delete(recording: recording)
+        Recording.delete([recording])
         dismiss()
     }
     

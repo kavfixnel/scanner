@@ -46,6 +46,12 @@ extension Recording {
         return Optional.none
     }
 
+    /// For example "1 minute 24 seconds".
+    var durationText: String {
+        let seconds = Duration.seconds(Int(duration.rounded()))
+        return seconds.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    }
+
     private func pathsRelativeTo() -> URL {
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
     }

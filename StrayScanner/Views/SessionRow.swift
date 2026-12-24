@@ -11,10 +11,12 @@ import AVFoundation
 
 struct SessionRow: View {
     let session: Recording
+    /// In bytes, or nil until it is known.
+    let size: Int64?
     @State private var thumbnail: UIImage?
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             ZStack {
                 Color(.tertiarySystemFill)
                 if let thumbnail = thumbnail {
@@ -23,14 +25,14 @@ struct SessionRow: View {
                         .scaledToFill()
                 }
             }
-            .frame(width: 57, height: 76)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(width: 42, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.headline)
-                Text(duration)
+                Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -44,9 +46,9 @@ struct SessionRow: View {
         return session.createdAt?.formatted(date: .omitted, time: .shortened) ?? "Session"
     }
 
-    private var duration: String {
-        let seconds = Duration.seconds(Int(session.duration.rounded()))
-        return seconds.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+    private var subtitle: String {
+        guard let size = size else { return session.durationText }
+        return "\(session.durationText) · \(size.fileSizeText)"
     }
 }
 
