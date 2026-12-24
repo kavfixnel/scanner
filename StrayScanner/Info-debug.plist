@@ -20,14 +20,18 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>For recording datasets.</string>
+	<string>Spolia records video and depth with the camera and the LiDAR scanner.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>For saving GPS coordinates with your recordings.</string>
+	<string>If you turn on GPS, Spolia saves your location with your recordings.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Spolia saves the movement of the device with your recordings.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

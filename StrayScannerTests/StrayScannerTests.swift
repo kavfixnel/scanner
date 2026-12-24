@@ -361,3 +361,34 @@ class TemporaryFilesTests: XCTestCase {
         XCTAssertEqual(TemporaryFiles.leftovers(in: directory.appendingPathComponent("missing")), [])
     }
 }
+
+/// What Apple checks when the app is uploaded.
+class AppStoreRequirementsTests: XCTestCase {
+    func testPrivacyManifestDeclaresTheUsedAPIs() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let manifest = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+
+        let declared = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let reasons = Dictionary(uniqueKeysWithValues: declared.map {
+            ($0["NSPrivacyAccessedAPIType"] as? String ?? "", $0["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? [])
+        })
+        XCTAssertEqual(reasons, [
+            "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"],
+            "NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1"],
+            "NSPrivacyAccessedAPICategorySystemBootTime": ["35F9.1", "8FFB.1"],
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ["C617.1"]
+        ])
+    }
+
+    func testExplainsWhyItNeedsEachPermission() throws {
+        for key in ["NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription", "NSMotionUsageDescription"] {
+            let text = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? String, key)
+            XCTAssertTrue(text.contains("Spolia"), key)
+        }
+    }
+
+    func testAnswersTheEncryptionQuestion() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool, false)
+    }
+}
