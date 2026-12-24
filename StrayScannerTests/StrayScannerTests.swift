@@ -56,7 +56,7 @@ class SpeedTests: XCTestCase {
     }
 
     func testSavingDepthMaps() throws {
-        let map = try makeMap(format: kCVPixelFormatType_DepthFloat32) { (base: UnsafeMutablePointer<Float32>, x, y, stride) in
+        let map = try makeMap(format: kCVPixelFormatType_DepthFloat32) { (base: UnsafeMutablePointer<Float32>, x: Int, y: Int, stride: Int) in
             // A sloped surface with some texture, because a flat one would be unusually fast to compress.
             base[y * stride + x] = 1.0 + Float32(y) * 0.01 + Float32((x * 7919 + y * 104_729) % 13) * 0.001
         }
@@ -68,7 +68,7 @@ class SpeedTests: XCTestCase {
     }
 
     func testSavingConfidenceMaps() throws {
-        let map = try makeMap(format: kCVPixelFormatType_OneComponent8) { (base: UnsafeMutablePointer<UInt8>, x, y, stride) in
+        let map = try makeMap(format: kCVPixelFormatType_OneComponent8) { (base: UnsafeMutablePointer<UInt8>, x: Int, y: Int, stride: Int) in
             base[y * stride + x] = UInt8((x / 16 + y / 16) % 3)
         }
         let encoder = ConfidenceEncoder(outDirectory: directory)
