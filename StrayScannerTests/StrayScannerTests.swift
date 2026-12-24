@@ -7,45 +7,214 @@
 //
 
 import XCTest
+import CoreVideo
+import simd
+@testable import StrayScanner
 
-class StrayScannerTests: XCTestCase {
+class FrameTimingTests: XCTestCase {
+    /// The video times of the saved frames, for frames that arrive at these times.
+    private func videoFrames(_ timestamps: [Double], cameraFps: Int, savedFps: Int) -> [Int] {
+        var timing = FrameTiming(cameraFps: cameraFps, savedFps: savedFps)
+        return timestamps.compactMap { timing.isDue($0) ? timing.save($0) : nil }
+    }
+
+    private func steady(_ fps: Double, seconds: Double) -> [Double] {
+        return (0..<Int(fps * seconds)).map { 1000.0 + Double($0) / fps }
+    }
+
+    func testSteadyCamera() {
+        for fps in [60, 30, 15, 5, 1] {
+            let expected = stride(from: 0, to: 600, by: 60 / fps).map { $0 }
+            XCTAssertEqual(videoFrames(steady(60, seconds: 10), cameraFps: 60, savedFps: fps), expected)
+        }
+    }
+
+    func testHotDeviceDeliversHalfOfTheFrames() {
+        let frames = videoFrames(steady(30, seconds: 10), cameraFps: 60, savedFps: 30)
+        XCTAssertEqual(frames.count, 300)
+        // The video still takes 10 seconds.
+        XCTAssertEqual(frames.last, 598)
+    }
+
+    func testSkippedFramesAreCounted() {
+        func skipped(_ timestamps: [Double], savedFps: Int) -> Int {
+            var timing = FrameTiming(cameraFps: 60, savedFps: savedFps)
+            for timestamp in timestamps where timing.isDue(timestamp) { _ = timing.save(timestamp) }
+            return timing.skippedFrames
+        }
+        XCTAssertEqual(FrameTiming(cameraFps: 60, savedFps: 60).skippedFrames, 0)
+        for fps in [60, 30, 15, 5, 1] {
+            XCTAssertEqual(skipped(steady(60, seconds: 10), savedFps: fps), 0)
+        }
+        // A real camera is a little slower than 60 fps. That doesn't add up to skipped frames in a long recording.
+        XCTAssertEqual(skipped(steady(59.97, seconds: 600), savedFps: 60), 0)
+        XCTAssertEqual(skipped(steady(59.97, seconds: 600), savedFps: 30), 0)
+        // The camera delivers only half of the frames.
+        XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 30), 0)
+        XCTAssertEqual(skipped(steady(30, seconds: 10), savedFps: 60), 299)
+    }
+
+    func testUnevenTimesNeverRepeatInTheVideo() {
+        let timestamps = steady(60, seconds: 10).enumerated().map { $1 + ($0 % 3 == 0 ? 0.005 : -0.005) }
+        let frames = videoFrames(timestamps, cameraFps: 60, savedFps: 60)
+        XCTAssertEqual(frames.count, 600)
+        XCTAssertTrue(zip(frames, frames.dropFirst()).allSatisfy { $0 < $1 })
+    }
+}
+
+class RecordingFilesTests: XCTestCase {
+    private var directory: URL!
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+        try? FileManager.default.removeItem(at: directory)
     }
 
-    func testNpyArrayCreate() throws {
-        var frame: CVPixelBuffer? = nil
-        let options = [ kCVPixelBufferCGImageCompatibilityKey as String: true, kCVPixelBufferCGBitmapContextCompatibilityKey as String: true ]
-        let height: Int32 = 25
-        let width: Int32 = 50
-        CVPixelBufferCreate(kCFAllocatorDefault, Int(width), Int(height), kCVPixelFormatType_24RGB, options as CFDictionary, &frame)
-        CVPixelBufferLockBaseAddress(frame!, CVPixelBufferLockFlags(rawValue: 1))
-        let baseAddress = CVPixelBufferGetBaseAddress(frame!)!
-        let frameData: UnsafeMutablePointer<UInt16> = baseAddress.assumingMemoryBound(to: UInt16.self)
-        
-        for i in 0...height {
-            for j in 0...width {
-                let index: Int = Int(i * width + j)
-                frameData[index] = UInt16(index)
-            }
+    private func makeMetadata() throws -> RecordingMetadata {
+        return RecordingMetadata(
+            settings: .init(resolution: "4K", framesPerSecond: 30, photos: true, gps: false),
+            videoSize: .init(width: 3840, height: 2160),
+            startedAt: Date(timeIntervalSince1970: 0),
+            timeZone: try XCTUnwrap(TimeZone(secondsFromGMT: 3600)))
+    }
+
+    func testMetadataCanBeReadAgain() throws {
+        var metadata = try makeMetadata()
+        try metadata.write(to: directory)
+        XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+
+        metadata.durationSeconds = 12.5
+        metadata.depthSize = .init(width: 256, height: 144)
+        metadata.frames = .init(saved: 370, skipped: 6)
+        metadata.photos = .init(saved: 6, size: .init(width: 4224, height: 2376))
+        try metadata.write(to: directory)
+        XCTAssertEqual(RecordingMetadata.read(from: directory), metadata)
+    }
+
+    func testMetadataNamesInTheFile() throws {
+        try makeMetadata().write(to: directory)
+        let data = try Data(contentsOf: directory.appendingPathComponent("metadata.json"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["format_version"] as? Int, 2)
+        XCTAssertEqual(json["started_at"] as? String, "1970-01-01T01:00:00+01:00")
+        XCTAssertEqual((json["settings"] as? [String: Any])?["frames_per_second"] as? Int, 30)
+        let device = try XCTUnwrap(json["device"] as? [String: String])
+        XCTAssertEqual(Set(device.keys), ["model", "system_version"])
+        XCTAssertFalse(try XCTUnwrap(device["model"]).isEmpty)
+    }
+
+    func testOldRecordingsHaveNoMetadata() {
+        XCTAssertNil(RecordingMetadata.read(from: directory))
+    }
+
+    func testAccelerationIsInMetersPerSecondSquared() throws {
+        let file = directory.appendingPathComponent("imu.csv")
+        let encoder = IMUEncoder(url: file)
+        encoder.add(timestamp: 1.0, linear: simd_double3(0.0, 0.5, -1.0), angular: simd_double3(0.1, 0.2, 0.3))
+        encoder.done()
+        let row = try XCTUnwrap(String(contentsOf: file, encoding: .utf8).split(separator: "\n").last)
+        let values = row.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        XCTAssertEqual(values, [1.0, 0.0, 4.903325, -9.80665, 0.1, 0.2, 0.3])
+    }
+}
+
+/// Times the slowest parts of saving a frame. Only compare results from the same device and build configuration.
+class SpeedTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testSavingDepthMaps() throws {
+        let map = try makeMap(format: kCVPixelFormatType_DepthFloat32) { (base: UnsafeMutablePointer<Float32>, x: Int, y: Int, stride: Int) in
+            // A sloped surface with some texture, because a flat one would be unusually fast to compress.
+            base[y * stride + x] = 1.0 + Float32(y) * 0.01 + Float32((x * 7919 + y * 104_729) % 13) * 0.001
         }
-        let npyArray: NPYArrayWrapper = NPYArrayWrapper(array: frameData, width: width, height: height)!
-        let shape = npyArray.shape()!
-        
-        XCTAssert(shape[0] as! Int == 25)
-        XCTAssert(shape[1] as! Int == 50)
-        
-        let data = npyArray.contents()!
-        XCTAssert(data[0] == 0)
-        XCTAssert(data[1] == 1)
-        XCTAssert(data[Int(width * height - 1)] == width * height - 1)
-
-        CVPixelBufferUnlockBaseAddress(frame!, CVPixelBufferLockFlags(rawValue: 0))
+        let encoder = DepthEncoder(outDirectory: directory)
+        measure {
+            for frame in 0..<30 { encoder.encodeFrame(frame: map, frameNumber: frame) }
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 30)
     }
-    
+
+    func testSavingConfidenceMaps() throws {
+        let map = try makeMap(format: kCVPixelFormatType_OneComponent8) { (base: UnsafeMutablePointer<UInt8>, x: Int, y: Int, stride: Int) in
+            base[y * stride + x] = UInt8((x / 16 + y / 16) % 3)
+        }
+        let encoder = ConfidenceEncoder(outDirectory: directory)
+        measure {
+            for frame in 0..<30 { encoder.encodeFrame(frame: map, frameNumber: frame) }
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 30)
+    }
+
+    private func makeMap<T>(format: OSType, fill: (UnsafeMutablePointer<T>, Int, Int, Int) -> Void) throws -> CVPixelBuffer {
+        let (width, height) = (256, 192)
+        var created: CVPixelBuffer?
+        let options = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        CVPixelBufferCreate(kCFAllocatorDefault, width, height, format, options as CFDictionary, &created)
+        let buffer = try XCTUnwrap(created)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: T.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer) / MemoryLayout<T>.stride
+        for y in 0..<height {
+            for x in 0..<width { fill(base, x, y, stride) }
+        }
+        return buffer
+    }
+}
+
+class RecordingDetailsTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("photos"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func write(_ text: String, to name: String) throws {
+        try text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    func testMostAccurateFixIsShown() throws {
+        try write("""
+        timestamp, unix_timestamp, latitude, longitude, altitude, ellipsoidal_altitude, horizontal_accuracy, vertical_accuracy
+        1.0, 2.0, 10.0, 20.0, , , 30.0,
+        2.0, 3.0, 10.5, 20.5, 1.0, 2.0, 4.5, 3.0
+        3.0, 4.0, 11.0, 21.0, 1.0, 2.0, 1
+        """, to: "gps.csv")
+        XCTAssertEqual(RecordingDetails.place(in: directory), RecordingDetails.Place(latitude: 10.5, longitude: 20.5, accuracy: 4.5))
+    }
+
+    func testRecordingWithoutGpsAndPhotos() {
+        XCTAssertNil(RecordingDetails.place(in: directory))
+        XCTAssertEqual(RecordingDetails.countPhotos(in: directory), 0)
+    }
+
+    func testSizeCountsAllFolders() throws {
+        try write("12345", to: "odometry.csv")
+        try write("123", to: "photos/000000.jpg")
+        XCTAssertEqual(RecordingSizes.measure(directory), 8)
+        XCTAssertEqual(RecordingDetails.countPhotos(in: directory), 1)
+        XCTAssertNil(RecordingSizes.measure(directory.appendingPathComponent("missing")))
+    }
+
+    func testVideoDescription() {
+        XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 1920, height: 1440), frameRate: 29.97), "2K, 30 fps")
+        XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 640, height: 480), frameRate: 0), "640 × 480")
+    }
 }

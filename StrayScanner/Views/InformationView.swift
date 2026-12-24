@@ -9,82 +9,62 @@
 import SwiftUI
 
 struct InformationView: View {
-    let paddingLeftRight: CGFloat = 15
-    let paddingTextTop: CGFloat = 10
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        ZStack {
-            Color("BackgroundColor").ignoresSafeArea()
-            ScrollView {
-            VStack(alignment: .leading) {
-                Text("About This App").font(.title)
-                    .fontWeight(.bold)
-                Group {
-                bodyText("""
-This app lets you record video and depth datasets using the camera and LIDAR scanner.
-""")
-
-                heading("Transfering Datasets To Your Desktop Computer")
-                
-                bodyText("""
-The recorded datasets can be exported in several ways:
-
-1. Share directly from the app: Tap the "Share" button inside any recording to export it as a ZIP archive via AirDrop, email, or save to Files.
-
-2. Connect your device with the lightning cable:
-   • On Mac, access files through Finder sidebar > your device > "Files" tab > Stray Scanner
-   • On Windows, access files through iTunes
-   • Drag folders to your desired location (one folder per dataset)
-
-3. Use the Files app: Browse > On My iPhone > Stray Scanner, then export to another app or iCloud drive.
-""")
-}
-                Group {
-                heading("Source Code")
-                bodyText("This app is open source. You can find the source code behind the link below. The Github project also contains documentation and links to other related projects.")
-                    
-                bodyText("To report bugs, please open an issue on the Github project. Contributions are more than welcome.")
-                    
-                link(text: "Github project", destination:
-                    "https://github.com/StrayRobots/scanner")
-
+        NavigationStack {
+            content
+                .navigationTitle("About")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }
+                    }
                 }
-                Group {
-                heading("Disclaimer")
-                bodyText("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
-                Spacer()
-                }
-            }.padding(.all, paddingLeftRight)
-            }
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        
         }
     }
-    
-    private func heading(_ text: String) -> some View {
-        Text(text)
-            .font(.title3)
-            .fontWeight(.bold)
-            .padding(.top, 20)
-    }
-    
-    private func bodyText(_ text: String) -> some View {
-        Text(text)
-            .font(.body)
-            .multilineTextAlignment(.leading)
-            .lineSpacing(1.25)
-            .padding(.top, paddingTextTop)
-    }
-    
-    private func link(text: String, destination: String) -> some View {
-        Text(text)
-            .font(.body)
-            .foregroundColor(Color.blue)
-            .padding(.top, paddingTextTop)
-            .onTapGesture {
-                let url = URL.init(string: destination)
-                guard let destinationUrl = url else { return }
-                UIApplication.shared.open(destinationUrl)
+
+    private var content: some View {
+        List {
+            Section {
+                Text("Spolia records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
             }
+            Section("Copy to a computer") {
+                Text("Open a recording and tap Share to send it as a ZIP file.")
+                Text("With a cable, find the recordings in Finder: select your device, then Files > Spolia. On Windows, use iTunes.")
+            }
+            Section {
+                Link("Spolia source code", destination: URL(string: "https://github.com/kavfixnel/scanner")!)
+                NavigationLink("License") {
+                    LicenseView()
+                }
+            } footer: {
+                Text("Spolia is based on Stray Scanner, an open source app by Stray Robots.")
+            }
+        }
+    }
+}
+
+private struct LicenseView: View {
+    // The same text as in LICENSE.md.
+    private let text = """
+Copyright 2023 Stray Robots, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+"""
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.footnote)
+                .padding()
+        }
+        .navigationTitle("License")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

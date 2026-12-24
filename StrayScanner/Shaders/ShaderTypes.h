@@ -12,6 +12,7 @@
 enum TextureIndices {
     kTextureIndexY = 0,
     kTextureIndexCbCr = 1,
+    kTextureIndexDepth = 2,
 };
 
 #endif /* ShaderTypes_h */
