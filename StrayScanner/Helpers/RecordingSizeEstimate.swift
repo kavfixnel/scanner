@@ -7,10 +7,9 @@ import Foundation
 
 /// A rough estimate of the storage a recording needs. The real size depends a lot on what is recorded.
 struct RecordingSizeEstimate {
-    // Average file sizes in bytes.
+    // Average file sizes in bytes, measured in recordings made with an iPhone 17 Pro.
     private static let mapBytesPerPixel = 0.75 // Depth and confidence.
     private static let odometryBytesPerFrame = 160.0
-    private static let bytesPerPhoto = 5_000_000.0
     private static let imuBytesPerSecond = 15_000.0
 
     let resolution: VideoResolution
@@ -23,7 +22,7 @@ struct RecordingSizeEstimate {
         let frameBytes = mapPixels * Self.mapBytesPerPixel + Self.odometryBytesPerFrame
         var bytesPerSecond = videoBytesPerSecond + Double(fps) * frameBytes + Self.imuBytesPerSecond
         if takesPhotos {
-            bytesPerSecond += Self.bytesPerPhoto / PhotoInterval
+            bytesPerSecond += bytesPerPhoto / PhotoInterval
         }
         return Int64(bytesPerSecond * 60.0)
     }
@@ -39,9 +38,14 @@ struct RecordingSizeEstimate {
     /// The encoder aims for a data rate that depends on the resolution, but hardly on the frame rate.
     private var videoBytesPerSecond: Double {
         switch resolution {
-            case .hd: return 870_000
-            case .standard: return 1_160_000
+            case .hd: return 880_000
+            case .standard: return 1_170_000
             case .uhd: return 3_500_000
         }
+    }
+
+    /// The photos have the same field of view as the video, so they are larger with 2K.
+    private var bytesPerPhoto: Double {
+        return resolution == .standard ? 4_100_000 : 3_200_000
     }
 }
