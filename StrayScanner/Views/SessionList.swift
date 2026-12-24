@@ -70,7 +70,7 @@ struct SessionList: View {
                     } header: {
                         Text(dayTitle(group.day))
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.primary)
                             .textCase(nil)
                     }
                 }
