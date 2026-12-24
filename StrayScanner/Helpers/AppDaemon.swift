@@ -17,18 +17,10 @@ class AppDaemon {
         dataContext = appDelegate.persistentContainer.viewContext
     }
 
-    /// Earlier versions gave names that were never shown and could repeat. Replaces them once, before any name can be changed.
     public func nameOldRecordings() {
-        guard ScanNames.isFirstUse, let context = dataContext else { return }
-        let request = NSFetchRequest<Recording>(entityName: "Recording")
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        guard let context = dataContext else { return }
         do {
-            for recording in try context.fetch(request) {
-                recording.name = ScanNames.next()
-            }
-            if context.hasChanges {
-                try context.save()
-            }
+            try ScanNames.nameOldRecordings(in: context)
         } catch let error {
             print("Could not name the old recordings. \(error.localizedDescription)")
         }

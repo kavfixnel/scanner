@@ -65,13 +65,22 @@ public class Recording: NSManagedObject {
 enum ScanNames {
     private static let key = "LastScanNumber"
 
-    static var isFirstUse: Bool {
-        return UserDefaults.standard.object(forKey: key) == nil
-    }
-
     static func next(defaults: UserDefaults = .standard) -> String {
         let number = defaults.integer(forKey: key) + 1
         defaults.set(number, forKey: key)
         return "Scan \(number)"
+    }
+
+    /// Earlier versions gave names that were never shown and could repeat. Replaces them once, oldest first, before any name can be changed.
+    static func nameOldRecordings(in context: NSManagedObjectContext, defaults: UserDefaults = .standard) throws {
+        guard defaults.object(forKey: key) == nil else { return }
+        let request = NSFetchRequest<Recording>(entityName: "Recording")
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        for recording in try context.fetch(request) {
+            recording.name = next(defaults: defaults)
+        }
+        if context.hasChanges {
+            try context.save()
+        }
     }
 }
