@@ -27,19 +27,19 @@ struct InformationView: View {
     private var content: some View {
         List {
             Section {
-                Text("Stray Scanner records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
+                Text("Spolia records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
             }
             Section("Copy to a computer") {
                 Text("Open a recording and tap Share to send it as a ZIP file.")
-                Text("With a cable, find the recordings in Finder: select your device, then Files > Stray Scanner. On Windows, use iTunes.")
+                Text("With a cable, find the recordings in Finder: select your device, then Files > Spolia. On Windows, use iTunes.")
             }
             Section {
-                Link("Source code and help", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
+                Link("Stray Scanner source code", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
                 NavigationLink("License") {
                     LicenseView()
                 }
             } footer: {
-                Text("Stray Scanner is open source and was created by Stray Robots.")
+                Text("Spolia is based on Stray Scanner, an open source app by Stray Robots.")
             }
         }
     }
