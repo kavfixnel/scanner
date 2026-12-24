@@ -68,9 +68,9 @@ enum ScanNames {
     static func next(in context: NSManagedObjectContext, defaults: UserDefaults = .standard) throws -> String {
         // iOS stores the last number with a delay, so it can be too low after a crash. The names in the list show that.
         let used = try context.fetch(NSFetchRequest<Recording>(entityName: "Recording")).compactMap { number(in: $0.name) }.max() ?? 0
-        let number = max(defaults.integer(forKey: key), used) + 1
-        defaults.set(number, forKey: key)
-        return "Scan \(number)"
+        let newNumber = max(defaults.integer(forKey: key), used) + 1
+        defaults.set(newNumber, forKey: key)
+        return "Scan \(newNumber)"
     }
 
     /// Earlier versions gave names that were never shown and could repeat. Replaces them once, oldest first, before any name can be changed.
