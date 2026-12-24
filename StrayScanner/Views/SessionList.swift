@@ -54,7 +54,7 @@ class SessionListViewModel: ObservableObject {
 
 struct SessionList: View {
     @StateObject private var viewModel = SessionListViewModel()
-    @State private var showingSettings = false
+    @State private var showingInfo = false
     @State private var showingNewSession = false
 
     var body: some View {
@@ -88,16 +88,16 @@ struct SessionList: View {
             .navigationTitle("Recordings")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { showingSettings = true }) {
-                        Image(systemName: "gearshape")
+                    Button(action: { showingInfo = true }) {
+                        Image(systemName: "info.circle")
                     }
-                    .accessibilityLabel("Settings")
+                    .accessibilityLabel("About")
                 }
             }
             .onAppear(perform: refresh)
         }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
+        .sheet(isPresented: $showingInfo) {
+            InformationView()
         }
         .fullScreenCover(isPresented: $showingNewSession, onDismiss: refresh) {
             NewSessionView()

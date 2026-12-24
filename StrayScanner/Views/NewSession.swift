@@ -132,7 +132,8 @@ private struct RecordingView: View {
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.white)
         .frame(height: 44)
-        .glassCapsule()
+        // Dark, so that the labels stay readable over a bright image.
+        .background(.black.opacity(0.6), in: Capsule())
         .padding(.horizontal, 16)
     }
 
@@ -182,7 +183,7 @@ private struct RecordingView: View {
         .accessibilityLabel("Recording settings")
         .accessibilityValue("\(settings.resolution.rawValue), \(settings.fps) frames per second")
         .popover(isPresented: $showingSettings) {
-            QuickSettingsView(settings: settings)
+            RecordingSettingsView(settings: settings)
                 .presentationCompactAdaptation(.popover)
         }
     }
@@ -236,8 +237,7 @@ private struct DepthLegend: View {
     }
 }
 
-/// The most used settings, on the recording screen.
-private struct QuickSettingsView: View {
+private struct RecordingSettingsView: View {
     @ObservedObject var settings: RecordingSettings
 
     var body: some View {

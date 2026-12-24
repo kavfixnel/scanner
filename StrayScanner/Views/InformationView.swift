@@ -9,7 +9,22 @@
 import SwiftUI
 
 struct InformationView: View {
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("About")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+        }
+    }
+
+    private var content: some View {
         List {
             Section {
                 Text("Stray Scanner records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
@@ -27,8 +42,6 @@ struct InformationView: View {
                 Text("Stray Scanner is open source and was created by Stray Robots.")
             }
         }
-        .navigationTitle("About")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -57,8 +70,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 struct InformationView_Previews: PreviewProvider {
     static var previews: some View {
-        NavigationStack {
-            InformationView()
-        }
+        InformationView()
     }
 }
