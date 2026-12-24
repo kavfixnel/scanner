@@ -72,7 +72,8 @@ private struct RecordingView: View {
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
-            controller.onFinished = { dismiss() }
+            // Without the list, the closure would hold on to this view and its controller, which would then never be released.
+            controller.onFinished = { [dismiss] in dismiss() }
         }
     }
 

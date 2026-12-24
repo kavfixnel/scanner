@@ -11,6 +11,7 @@ import ARKit
 import CryptoKit
 import CoreMotion
 import CoreLocation
+import os
 
 class DatasetEncoder {
     enum Status {
@@ -30,9 +31,12 @@ class DatasetEncoder {
     private let sizeCounter = FileSizeCounter()
     private var lastFrame: ARFrame?
     private var dispatchGroup = DispatchGroup()
-    private var currentFrame: Int = -1
     private var savedFrames: Int = 0
-    private let frameInterval: Int // Only save every frameInterval-th frame.
+    private let cameraFps: Double
+    private let minFrameInterval: TimeInterval // Frames that come sooner after the previous one are not saved.
+    private var firstTimestamp: TimeInterval?
+    private var lastTimestamp: TimeInterval?
+    private var videoFrame: Int = -2
     private let encodingSemaphore = DispatchSemaphore(value: 3) // Limit queued frames to avoid ARFrame retention
     public let id: UUID
     public let rgbFilePath: URL // Relative to app document directory.
@@ -48,8 +52,10 @@ class DatasetEncoder {
     private var latestGyroscopeData: (timestamp: Double, data: simd_double3)?
 
 
-    init(arConfiguration: ARWorldTrackingConfiguration, fpsDivider: Int = 1) {
-        self.frameInterval = fpsDivider
+    init(arConfiguration: ARWorldTrackingConfiguration, framesPerSecond: Int) {
+        self.cameraFps = Double(arConfiguration.videoFormat.framesPerSecond)
+        // Half a camera frame less, because the times between frames vary a little.
+        self.minFrameInterval = 1.0 / Double(framesPerSecond) - 0.5 / cameraFps
         self.queue = DispatchQueue(label: "encoderQueue")
         
         let width = arConfiguration.videoFormat.imageResolution.width
@@ -75,20 +81,24 @@ class DatasetEncoder {
     }
 
     func add(frame: ARFrame) {
-        let totalFrames: Int = currentFrame
-        currentFrame = currentFrame + 1
-        if (currentFrame % frameInterval != 0) {
+        // Goes by the time and not by counting, because the camera delivers fewer frames when the device is hot.
+        if let last = lastTimestamp, frame.timestamp - last < minFrameInterval {
             return
         }
         // Drop frame if encoding is backed up to avoid accumulating ARFrame references.
         guard encodingSemaphore.wait(timeout: .now()) == .success else {
+            signposter.emitEvent("Skipped frame")
             return
         }
+        lastTimestamp = frame.timestamp
+        let videoFrame = nextVideoFrame(timestamp: frame.timestamp)
         let frameNumber: Int = savedFrames
         savedFrames = savedFrames + 1
         dispatchGroup.enter()
         queue.async {
+            let interval = signposter.beginInterval("Save frame")
             defer {
+                signposter.endInterval("Save frame", interval)
                 self.encodingSemaphore.signal()
                 self.dispatchGroup.leave()
             }
@@ -102,7 +112,7 @@ class DatasetEncoder {
             } else {
                 print("warning: scene depth missing.")
             }
-            self.rgbEncoder.add(frame: VideoEncoderInput(buffer: frame.capturedImage, time: frame.timestamp), currentFrame: totalFrames)
+            self.rgbEncoder.add(frame: VideoEncoderInput(buffer: frame.capturedImage, time: frame.timestamp), currentFrame: videoFrame)
             self.odometryEncoder.add(frame: frame, currentFrame: frameNumber)
             self.distortionEncoder.add(frame: frame, currentFrame: frameNumber)
             self.lastFrame = frame
@@ -110,7 +120,15 @@ class DatasetEncoder {
         }
     }
     
-   func addRawAccelerometer(data: CMAccelerometerData) {
+    /// The time of a frame in the video, counted in camera frames. The first one is at -1, as in all earlier recordings.
+    private func nextVideoFrame(timestamp: TimeInterval) -> Int {
+        let first = firstTimestamp ?? timestamp
+        firstTimestamp = first
+        videoFrame = max(Int(((timestamp - first) * cameraFps).rounded()) - 1, videoFrame + 1)
+        return videoFrame
+    }
+
+    func addRawAccelerometer(data: CMAccelerometerData) {
         let acceleration = simd_double3(data.acceleration.x, data.acceleration.y, data.acceleration.z)
         latestAccelerometerData = (timestamp: data.timestamp, data: acceleration)
         tryWritingIMUData()
@@ -163,6 +181,7 @@ class DatasetEncoder {
         latestGyroscopeData = nil
     }
 
+    /// Finishes all the files. This can take a moment, so don't call it on the main thread.
     func wrapUp() {
         dispatchGroup.wait()
         self.rgbEncoder.finishEncoding()

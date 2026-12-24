@@ -94,13 +94,19 @@ class VideoEncoder {
             let error = videoWriter!.error
             print("Something went wrong when writing video. \(error!.localizedDescription)")
             self.status = .error
-        } else {
+        } else if let videoWriter = videoWriter, videoWriter.status == .writing {
             videoWriterInput?.markAsFinished()
-            videoWriter?.finishWriting { [weak self] in
-                self?.videoWriter = nil
-                self?.videoWriterInput = nil
-                self?.videoAdapter = nil
+            // Wait, so that the file is complete when the recording appears in the list.
+            let finished = DispatchSemaphore(value: 0)
+            videoWriter.finishWriting {
+                finished.signal()
             }
+            if finished.wait(timeout: .now() + 20.0) == .timedOut {
+                print("Finishing the video takes very long.")
+            }
+            self.videoWriter = nil
+            videoWriterInput = nil
+            videoAdapter = nil
         }
     }
 

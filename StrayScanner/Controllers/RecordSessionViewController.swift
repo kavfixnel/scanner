@@ -13,6 +13,7 @@ import ARKit
 import CoreData
 import CoreMotion
 import CoreLocation
+import os
 import Combine
 
 // Seconds between two photos while recording.
@@ -39,11 +40,11 @@ class MetalView : UIView {
 }
 
 /// Runs the camera session and records it. NewSessionView shows its published state and the controls.
-class RecordSessionViewController : UIViewController, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+class RecordSessionViewController : UIViewController, ObservableObject, CLLocationManagerDelegate {
     let settings = RecordingSettings()
     /// How much of the depth map is visible, from 0 for only the camera image to 1 for only the depth map.
     @Published var depthOpacity: Float = 0.5 {
-        didSet { renderer?.depthOpacity = depthOpacity }
+        didSet { frameProcessor?.setDepthOpacity(depthOpacity) }
     }
     @Published private(set) var photoCount: Int = 0
     @Published private(set) var gpsLabel: String = "GPS off"
@@ -62,14 +63,14 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     private let locationManager = CLLocationManager()
     private var latestLocation: CLLocation?
     private let metalView = MetalView()
-    private var renderer: CameraRenderer?
+    private var frameProcessor: FrameProcessor?
     private var updateGpsLabelTimer: Timer?
     private var updateSizeTimer: Timer?
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
     private let imuOperationQueue = OperationQueue()
-    private var isTakingPhoto: Bool = false
-    private var lastPhotoTimestamp: TimeInterval?
+    // Set when a recording was made. The view is closing then, and must not start another one.
+    private var isFinished: Bool = false
 
     override func loadView() {
         view = metalView
@@ -79,28 +80,36 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         super.viewDidLoad()
         guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         self.dataContext = appDelegate.persistentContainer.newBackgroundContext()
-        self.renderer = CameraRenderer(layer: metalView.layer)
-        renderer?.depthOpacity = depthOpacity
+        let frameProcessor = FrameProcessor(renderer: CameraRenderer(layer: metalView.layer))
+        frameProcessor.setDepthOpacity(depthOpacity)
+        frameProcessor.onPhoto = { [weak self] in
+            guard let self = self, self.startedRecording != nil else { return }
+            self.photoCount += 1
+        }
+        self.frameProcessor = frameProcessor
 
         metalView.backgroundColor = .black
-        session.delegate = self
+        session.delegateQueue = frameProcessor.queue
+        session.delegate = frameProcessor
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         // Otherwise iOS can stop the updates for good when the device is held still during a recording.
         locationManager.pausesLocationUpdatesAutomatically = false
 
         imuOperationQueue.qualityOfService = .userInitiated
+        imuOperationQueue.maxConcurrentOperationCount = 1
         observeSettings()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateGpsLabel()
+        // The camera takes a while to start, so don't wait for the end of the opening animation.
+        startSession()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        startSession()
         startLocationUpdates()
         // Without a signal there are no location updates, so check regularly if the latest location is too old.
         updateGpsLabelTimer?.invalidate()
@@ -114,6 +123,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         updateGpsLabelTimer?.invalidate()
         updateSizeTimer?.invalidate()
         locationManager.stopUpdatingLocation()
+        frameProcessor?.stop()
         datasetEncoder = nil
     }
 
@@ -126,8 +136,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         // Published values arrive just before they are set, so wait for the next turn of the run loop.
         settings.$resolution.removeDuplicates().dropFirst().map { _ in }
             .merge(with: settings.$photosEnabled.removeDuplicates().dropFirst().map { _ in })
-            // Restarting the camera blocks the main thread, so let the settings menu show the new choice first.
-            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateVideoFormat() }
             .store(in: &settingsObservers)
         settings.$gpsEnabled.removeDuplicates().dropFirst()
@@ -148,6 +157,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         }
         config.frameSemantics.insert(.sceneDepth)
         arConfiguration = config
+        frameProcessor?.expectFrames(size: config.videoFormat.imageResolution)
         session.run(config, options: [.resetTracking, .removeExistingAnchors])
     }
 
@@ -196,17 +206,17 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         print("Error retrieving location: \(error.localizedDescription)")
     }
 
-    private func startRawIMU() {
+    private func startRawIMU(encoder: DatasetEncoder) {
         if self.motionManager.isAccelerometerAvailable {
             self.motionManager.accelerometerUpdateInterval = 1.0 / 1200.0 // Set update rate
-            self.motionManager.startAccelerometerUpdates(to: imuOperationQueue) { [weak self] (data, error) in
+            self.motionManager.startAccelerometerUpdates(to: imuOperationQueue) { (data, error) in
                 guard let data = data else {
                     if let error = error {
                         print("Error retrieving accelerometer data: \(error.localizedDescription)")
                     }
                     return
                 }
-                self?.datasetEncoder?.addRawAccelerometer(data: data)
+                encoder.addRawAccelerometer(data: data)
             }
         } else {
             print("Accelerometer not available on this device.")
@@ -214,14 +224,14 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
 
         if self.motionManager.isGyroAvailable {
             self.motionManager.gyroUpdateInterval = 1.0 / 1200.0 // Set update rate
-            self.motionManager.startGyroUpdates(to: imuOperationQueue) { [weak self] (data, error) in
+            self.motionManager.startGyroUpdates(to: imuOperationQueue) { (data, error) in
                 guard let data = data else {
                     if let error = error {
                         print("Error retrieving gyroscope data: \(error.localizedDescription)")
                     }
                     return
                 }
-                self?.datasetEncoder?.addRawGyroscope(data: data)
+                encoder.addRawGyroscope(data: data)
             }
         } else {
             print("Gyroscope not available on this device.")
@@ -240,6 +250,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
     }
     
     func toggleRecording() {
+        if isFinished { return }
         if unsupported {
             showUnsupportedAlert()
         } else if startedRecording == nil {
@@ -256,73 +267,104 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()
         photoCount = 0
-        isTakingPhoto = false
-        lastPhotoTimestamp = nil
-        datasetEncoder = DatasetEncoder(arConfiguration: configuration, fpsDivider: configuration.videoFormat.framesPerSecond / settings.fps)
+        let encoder = DatasetEncoder(arConfiguration: configuration, framesPerSecond: settings.fps)
+        datasetEncoder = encoder
         // Updates can be sparse when standing still, so begin with the most recent fix.
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
-            datasetEncoder?.add(location: location)
+            encoder.add(location: location)
         }
+        frameProcessor?.startRecording(encoder: encoder, takesPhotos: settings.photosEnabled)
         recordedBytes = 0
         updateSizeTimer?.invalidate()
         updateSizeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self = self, let encoder = self.datasetEncoder else { return }
             self.recordedBytes = encoder.writtenBytes()
         }
-        startRawIMU()
+        startRawIMU(encoder: encoder)
     }
 
+    /// Closes the view right away. The recording appears in the list once all of its files are complete.
     private func stopRecording() {
-        guard let started = self.startedRecording else {
+        guard let started = startedRecording, let encoder = datasetEncoder else {
             print("Hasn't started recording. Something is wrong.")
             return
         }
+        let interval = signposter.beginInterval("Save recording")
+        let duration = Date().timeIntervalSince(started)
+        isFinished = true
         startedRecording = nil
+        datasetEncoder = nil
         updateSizeTimer?.invalidate()
-        // Stop IMU updates
+        frameProcessor?.stop()
         stopRawIMU()
-        datasetEncoder?.wrapUp()
-        if let encoder = datasetEncoder {
-            switch encoder.status {
-                case .allGood:
-                    saveRecording(started, encoder)
-                case .videoEncodingError, .directoryCreationError:
-                    showError()
-                    return
+
+        // Keeps the app running until the recording is saved, even if the user leaves it now.
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+        let imuQueue = imuOperationQueue
+        DispatchQueue.global(qos: .userInitiated).async {
+            imuQueue.waitUntilAllOperationsAreFinished()
+            encoder.wrapUp()
+            DispatchQueue.main.async {
+                switch encoder.status {
+                    case .allGood:
+                        self.saveRecording(started, duration, encoder)
+                    case .videoEncodingError, .directoryCreationError:
+                        self.showError()
+                }
+                signposter.endInterval("Save recording", interval)
+                if backgroundTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTask)
+                    backgroundTask = .invalid
+                }
             }
-        } else {
-            print("No dataset encoder. Something is wrong.")
         }
         onFinished?()
     }
 
-    private func saveRecording(_ started: Date, _ encoder: DatasetEncoder) {
+    private func saveRecording(_ started: Date, _ duration: TimeInterval, _ encoder: DatasetEncoder) {
         let sessionCount = countSessions()
-        
-        let duration = Date().timeIntervalSince(started)
-        let entity = NSEntityDescription.entity(forEntityName: "Recording", in: self.dataContext)!
-        let recording: Recording = Recording(entity: entity, insertInto: self.dataContext)
-        recording.setValue(datasetEncoder!.id, forKey: "id")
-        recording.setValue(duration, forKey: "duration")
-        recording.setValue(started, forKey: "createdAt")
-        recording.setValue("Recording \(sessionCount)", forKey: "name")
-        recording.setValue(datasetEncoder!.rgbFilePath.relativeString, forKey: "rgbFilePath")
-        recording.setValue(datasetEncoder!.depthFilePath.relativeString, forKey: "depthFilePath")
-        do {
-            try self.dataContext.save()
-        } catch let error as NSError {
-            print("Could not save recording. \(error), \(error.userInfo)")
+        let context: NSManagedObjectContext = dataContext
+        context.performAndWait {
+            let entity = NSEntityDescription.entity(forEntityName: "Recording", in: context)!
+            let recording: Recording = Recording(entity: entity, insertInto: context)
+            recording.setValue(encoder.id, forKey: "id")
+            recording.setValue(duration, forKey: "duration")
+            recording.setValue(started, forKey: "createdAt")
+            recording.setValue("Recording \(sessionCount)", forKey: "name")
+            recording.setValue(encoder.rgbFilePath.relativeString, forKey: "rgbFilePath")
+            recording.setValue(encoder.depthFilePath.relativeString, forKey: "depthFilePath")
+            do {
+                try context.save()
+            } catch let error as NSError {
+                print("Could not save recording. \(error), \(error.userInfo)")
+            }
         }
+        NotificationCenter.default.post(name: NSNotification.Name("sessionsChanged"), object: nil)
     }
 
     private func showError() {
-        let controller = UIAlertController(title: "Error",
+        let alert = UIAlertController(title: "Error",
             message: "Something went wrong when encoding video. This should not have happened. You might want to file a bug report.",
             preferredStyle: .alert)
-        controller.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Default Action"), style: .default, handler: { _ in
-            self.onFinished?()
-        }))
-        self.present(controller, animated: true, completion: nil)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Default Action"), style: .default))
+        // This view is closing, and nothing can be shown until it is gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            RecordSessionViewController.presentOnTop(alert)
+        }
+    }
+
+    /// Only the topmost view controller can show an alert.
+    private static func presentOnTop(_ alert: UIAlertController) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard var presenter = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        presenter.present(alert, animated: true)
     }
 
     private func gpsSettingChanged() {
@@ -336,43 +378,6 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
             latestLocation = nil
         }
         updateGpsLabel()
-    }
-
-    func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        // After changing the resolution, a few frames can still arrive in the old one.
-        guard frame.camera.imageResolution == arConfiguration?.videoFormat.imageResolution else { return }
-        renderer?.render(frame: frame)
-        if startedRecording != nil {
-            if let encoder = datasetEncoder {
-                encoder.add(frame: frame)
-                if settings.photosEnabled {
-                    takePhotoIfNeeded(encoder: encoder, timestamp: frame.timestamp)
-                }
-            } else {
-                print("There is no video encoder. That can't be good.")
-            }
-        }
-    }
-
-    private func takePhotoIfNeeded(encoder: DatasetEncoder, timestamp: TimeInterval) {
-        if isTakingPhoto { return }
-        if let last = lastPhotoTimestamp, timestamp - last < PhotoInterval { return }
-        isTakingPhoto = true
-        lastPhotoTimestamp = timestamp
-        session.captureHighResolutionFrame { [weak self, weak encoder] (photo, error) in
-            DispatchQueue.main.async {
-                // The recording can be over by the time the photo arrives.
-                guard let self = self, let encoder = encoder, self.startedRecording != nil, self.datasetEncoder === encoder else { return }
-                self.isTakingPhoto = false
-                if let photo = photo {
-                    if encoder.add(photo: photo) {
-                        self.photoCount += 1
-                    }
-                } else {
-                    print("Could not take photo. \(error?.localizedDescription ?? "")")
-                }
-            }
-        }
     }
 
     private func updateGpsLabel() {
@@ -410,12 +415,8 @@ class RecordSessionViewController : UIViewController, ObservableObject, ARSessio
                 UIApplication.shared.open(url)
             }
         }))
-        // The settings popover is usually still open, and only the topmost view controller can show an alert.
-        var presenter: UIViewController = view.window?.rootViewController ?? self
-        while let presented = presenter.presentedViewController {
-            presenter = presented
-        }
-        presenter.present(alert, animated: true)
+        // The settings popover is usually still open.
+        Self.presentOnTop(alert)
     }
 
     private func showUnsupportedAlert() {
