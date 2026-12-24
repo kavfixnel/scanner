@@ -11,9 +11,21 @@
 
 using namespace metal;
 
-constant float MinDepth = 0.05;
-constant float InvMaxDepth = 1.0 / 10.0;
-constant float InvE3 = 1.0 / (M_E_F * M_E_F * M_E_F);
+// The depth range covered by the colors, in meters.
+constant float NearDepth = 0.3;
+constant float FarDepth = 6.0;
+
+// Colors from near to far. The legend in NewSession.swift uses the same ones.
+constant int DepthColorCount = 6;
+constant float DepthColorStops[DepthColorCount] = { 0.0, 0.18, 0.38, 0.58, 0.78, 1.0 };
+constant float3 DepthColors[DepthColorCount] = {
+    float3(1.000, 0.925, 0.588),
+    float3(1.000, 0.690, 0.282),
+    float3(0.941, 0.361, 0.314),
+    float3(0.659, 0.212, 0.549),
+    float3(0.322, 0.180, 0.588),
+    float3(0.094, 0.094, 0.329)
+};
 
 struct VertexIn {
     float2 vertexCoordinates [[attribute(0)]]; // Position index 0.
@@ -39,31 +51,40 @@ vertex VertexOut drawRectangle(const device VertexIn* vertexIn[[ buffer(0) ]],
     return out;
 }
 
-fragment half4 displayTexture(VertexOut in [[stage_in]],
-                            texture2d<float, access::sample> capturedImageTextureY [[ texture(kTextureIndexY) ]],
-                            texture2d<float, access::sample> capturedImageTextureCbCr [[ texture(kTextureIndexCbCr) ]]) {
-
-    constexpr sampler colorSampler(address::clamp_to_edge, filter::linear);
-
-    half4 ycbcr = half4(half(capturedImageTextureY.sample(colorSampler, in.textureCoordinate).r),
-                        half2(capturedImageTextureCbCr.sample(colorSampler, in.textureCoordinate).rg), 1.0);
-
-    const half4x4 ycbcrToRGBTransform = half4x4(
-        half4(+1.0000f, +1.0000f, +1.0000f, +0.0000f),
-        half4(+0.0000f, -0.3441f, +1.7720f, +0.0000f),
-        half4(+1.4020f, -0.7141f, +0.0000f, +0.0000f),
-        half4(-0.7010f, +0.5291f, -0.8860f, +1.0000f)
-    );
-
-    return ycbcrToRGBTransform * ycbcr;
+static float3 depthColor(float depth) {
+    float t = saturate(log(max(depth, NearDepth) / NearDepth) / log(FarDepth / NearDepth));
+    float3 color = DepthColors[0];
+    for (int i = 1; i < DepthColorCount; i++) {
+        float position = saturate((t - DepthColorStops[i - 1]) / (DepthColorStops[i] - DepthColorStops[i - 1]));
+        color = mix(color, DepthColors[i], position);
+    }
+    return color;
 }
 
-fragment half4 depthFragment(VertexOut in [[stage_in]], depth2d<float, access::sample> depthFrame [[ texture(0) ]]) {
-    constexpr sampler depthSampler(address::clamp_to_edge, filter::bicubic);
-    float depth = depthFrame.sample(depthSampler, in.textureCoordinate);
+// Draws the depth map over the camera image. A depthOpacity of 0 shows only the camera, 1 only the depth.
+fragment half4 cameraAndDepthFragment(VertexOut in [[stage_in]],
+                            texture2d<float, access::sample> capturedImageTextureY [[ texture(kTextureIndexY) ]],
+                            texture2d<float, access::sample> capturedImageTextureCbCr [[ texture(kTextureIndexCbCr) ]],
+                            depth2d<float, access::sample> depthFrame [[ texture(kTextureIndexDepth) ]],
+                            constant float &depthOpacity [[ buffer(0) ]]) {
 
-    depth = max(depth - MinDepth, 0.0);
-    depth = min(depth * InvMaxDepth, M_E_F - InvE3);
-    half clamped = 0.1 + (1.0 - (log(InvE3 + depth) + 3.0) / 4.0) * 0.8;
-    return half4(clamped, clamped, clamped, 1.0);
+    constexpr sampler colorSampler(address::clamp_to_edge, filter::linear);
+    constexpr sampler depthSampler(address::clamp_to_edge, filter::bicubic);
+
+    float4 ycbcr = float4(capturedImageTextureY.sample(colorSampler, in.textureCoordinate).r,
+                          capturedImageTextureCbCr.sample(colorSampler, in.textureCoordinate).rg, 1.0);
+
+    const float4x4 ycbcrToRGBTransform = float4x4(
+        float4(+1.0000f, +1.0000f, +1.0000f, +0.0000f),
+        float4(+0.0000f, -0.3441f, +1.7720f, +0.0000f),
+        float4(+1.4020f, -0.7141f, +0.0000f, +0.0000f),
+        float4(-0.7010f, +0.5291f, -0.8860f, +1.0000f)
+    );
+    float3 color = saturate((ycbcrToRGBTransform * ycbcr).rgb);
+
+    if (depthOpacity > 0.0) {
+        float depth = depthFrame.sample(depthSampler, in.textureCoordinate);
+        color = mix(color, depthColor(depth), depthOpacity);
+    }
+    return half4(half3(color), 1.0);
 }

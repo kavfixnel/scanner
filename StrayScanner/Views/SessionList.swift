@@ -38,6 +38,14 @@ class SessionListViewModel: ObservableObject {
         }
     }
 
+    /// The sessions grouped by the day they were recorded on, newest first.
+    var sessionsByDay: [(day: Date, sessions: [Recording])] {
+        let groups = Dictionary(grouping: sessions) { session in
+            Calendar.current.startOfDay(for: session.createdAt ?? .distantPast)
+        }
+        return groups.sorted { $0.key > $1.key }.map { (day: $0.key, sessions: $0.value) }
+    }
+
     @objc func sessionsChanged() {
         fetchSessions()
     }
@@ -45,87 +53,85 @@ class SessionListViewModel: ObservableObject {
 }
 
 struct SessionList: View {
-    @ObservedObject var viewModel = SessionListViewModel()
+    @StateObject private var viewModel = SessionListViewModel()
     @State private var showingInfo = false
+    @State private var showingNewSession = false
 
     var body: some View {
-        ZStack {
-        Color.black
-        .ignoresSafeArea()
-        NavigationView {
-            VStack(alignment: .leading) {
-                HStack {
-                    Text("Recordings")
-                        .foregroundColor(Color("TextColor"))
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .multilineTextAlignment(.center)
-                        .padding([.top, .leading], 15.0)
-                    Spacer()
-                    Button(action: {
-                        showingInfo.toggle()
-                    }, label: {
-                        Image(systemName: "info.circle")
-                            .resizable()
-                            .frame(width: 25, height: 25, alignment: .center)
-                            .padding(.top, 17)
-                            .padding(.trailing, 20)
-                            .foregroundColor(Color("TextColor"))
-                    }).sheet(isPresented: $showingInfo) {
-                        InformationView()
-                    }
-                }
-
-                if !viewModel.sessions.isEmpty {
-                    List {
-                        ForEach(Array(viewModel.sessions.enumerated()), id: \.element) { i, recording in
+        NavigationStack {
+            List {
+                ForEach(viewModel.sessionsByDay, id: \.day) { group in
+                    Section {
+                        ForEach(group.sessions, id: \.objectID) { recording in
                             NavigationLink(destination: SessionDetailView(recording: recording)) {
                                 SessionRow(session: recording)
                             }
                         }
+                    } header: {
+                        Text(dayTitle(group.day))
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .textCase(nil)
                     }
-                    .scrollContentBackground(.hidden)
-                    Spacer()
-                } else {
-                    Spacer()
-                    Text("No recorded sessions. Record one, and it will appear here.")
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 50.0)
-                }
-                HStack {
-                    Spacer()
-                    NavigationLink(destination: NewSessionView(), label: {
-                        Text("Record new session")
-                            .font(.title3)
-                            .padding(20)
-                            .background(Color("TextColor"))
-                            .foregroundColor(Color("LightColor"))
-                            .cornerRadius(35)
-                            .padding(20)
-                    })
-                    Spacer()
-                }
-                if (viewModel.sessions.isEmpty) {
-                    Spacer()
                 }
             }
-            .navigationBarHidden(true)
-            .background(Color("BackgroundColor").ignoresSafeArea())
-            .onAppear {
-                DispatchQueue.main.async {
-                    viewModel.fetchSessions()
+            .listStyle(.insetGrouped)
+            .overlay {
+                if viewModel.sessions.isEmpty {
+                    ContentUnavailableView("No Recordings", systemImage: "cube.transparent",
+                        description: Text("Record a session, and it will appear here."))
                 }
-                FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).forEach({ url in
-                    let relative = url.relativeString
-                    print("relative url: \(relative)")
-                })
-                let delegate = UIApplication.shared.delegate as! AppDelegate
-                delegate.appDaemon?.removeDeletedEntries()
+            }
+            .safeAreaInset(edge: .bottom) {
+                newRecordingButton
+            }
+            .navigationTitle("Recordings")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { showingInfo = true }) {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel("About this app")
+                }
+            }
+            .onAppear(perform: refresh)
         }
+        .sheet(isPresented: $showingInfo) {
+            InformationView()
         }
-        .background(Color("BackgroundColor").edgesIgnoringSafeArea(.all))
+        .fullScreenCover(isPresented: $showingNewSession, onDismiss: refresh) {
+            NewSessionView()
         }
+    }
+
+    private var newRecordingButton: some View {
+        Button(action: { showingNewSession = true }) {
+            HStack(spacing: 12) {
+                Circle().fill(Color.red).frame(width: 22, height: 22)
+                Text("New Recording").font(.headline)
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 26)
+            .frame(height: 56)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassCapsule(interactive: true)
+        .padding(.bottom, 8)
+    }
+
+    private func refresh() {
+        viewModel.fetchSessions()
+        let delegate = UIApplication.shared.delegate as? AppDelegate
+        delegate?.appDaemon?.removeDeletedEntries()
+    }
+
+    private func dayTitle(_ day: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: day)
     }
 }
 

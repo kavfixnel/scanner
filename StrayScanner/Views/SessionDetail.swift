@@ -42,58 +42,59 @@ class SessionDetailViewModel: ObservableObject {
 }
 
 struct SessionDetailView: View {
-    @ObservedObject var viewModel = SessionDetailViewModel()
-    var recording: Recording
-    @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
+    @StateObject private var viewModel = SessionDetailViewModel()
+    let recording: Recording
+    @Environment(\.dismiss) private var dismiss
     @State private var showingShareSheet = false
+    @State private var showingDeleteAlert = false
     @State private var tempPackageURL: URL?
     @State private var isCreatingPackage = false
     @State private var player: AVPlayer?
+    @State private var videoAspectRatio: CGFloat = 3.0 / 4.0
     @State private var shareError: String?
 
-    let defaultUrl = URL(fileURLWithPath: "")
-
     var body: some View {
-        let width = UIScreen.main.bounds.size.width
-        let height = width * 0.75
-        ZStack {
-        Color("BackgroundColor")
-            .edgesIgnoringSafeArea(.all)
-        VStack {
-            VideoPlayer(player: player ?? AVPlayer(url: defaultUrl))
-                .frame(width: width, height: height)
-                .padding(.horizontal, 0.0)
-                .onAppear {
-                    if player == nil {
-                        player = AVPlayer(url: recording.absoluteRgbPath() ?? defaultUrl)
+        VStack(spacing: 12) {
+            VideoPlayer(player: player)
+                .aspectRatio(videoAspectRatio, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 28))
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 12)
+
+            Button(action: shareItem) {
+                HStack(spacing: 8) {
+                    if isCreatingPackage {
+                        ProgressView()
+                        Text("Preparing ZIP…")
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Share")
                     }
                 }
-            
-            HStack(spacing: 20) {
-                Button(action: shareItem) {
-                    HStack {
-                        if isCreatingPackage {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                        } else {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        Text(isCreatingPackage ? "Preparing..." : "Share")
-                            .fixedSize()
-                    }
-                    .foregroundColor(isCreatingPackage ? .gray : .blue)
-                    .frame(minWidth: 100)
-                }
-                .disabled(isCreatingPackage)
-                
-                Button(action: deleteItem) {
-                    Text("Delete").foregroundColor(Color("DangerColor"))
-                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.top, 20)
+            .buttonStyle(.borderedProminent)
+            .disabled(isCreatingPackage)
+
+            Button(role: .destructive, action: { showingDeleteAlert = true }) {
+                Label("Delete", systemImage: "trash")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            Spacer(minLength: 0)
         }
-        .navigationBarTitle(viewModel.title(recording: recording))
-        .background(Color("BackgroundColor"))
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(viewModel.title(recording: recording))
+        .navigationBarTitleDisplayMode(.inline)
+        .task(loadVideo)
+        .onDisappear { player?.pause() }
         .sheet(isPresented: $showingShareSheet) {
             if let packageURL = tempPackageURL {
                 ShareSheet(activityItems: [packageURL]) { activityType, completed, returnedItems, activityError in
@@ -106,6 +107,12 @@ struct SessionDetailView: View {
                 }
             }
         }
+        .alert("Delete this recording?", isPresented: $showingDeleteAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive, action: deleteItem)
+        } message: {
+            Text("The video and all its scan data are removed from this iPhone.")
+        }
         .alert("Export Failed", isPresented: Binding(
             get: { shareError != nil },
             set: { if !$0 { shareError = nil } }
@@ -114,12 +121,30 @@ struct SessionDetailView: View {
         } message: {
             Text(shareError ?? "")
         }
+    }
+
+    /// The video is stored in landscape, as the camera sensor delivers it. This turns it upright for playback, without changing the file.
+    @Sendable
+    private func loadVideo() async {
+        guard player == nil, let url = recording.absoluteRgbPath() else { return }
+        do {
+            let asset = AVURLAsset(url: url)
+            guard let source = try await asset.loadTracks(withMediaType: .video).first else { return }
+            let (size, timeRange) = try await source.load(.naturalSize, .timeRange)
+            let composition = AVMutableComposition()
+            guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
+            try track.insertTimeRange(timeRange, of: source, at: .zero)
+            track.preferredTransform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0)
+            videoAspectRatio = size.height / size.width
+            player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
+        } catch let error {
+            print("Could not load video. \(error.localizedDescription)")
         }
     }
 
     func deleteItem() {
         viewModel.delete(recording: recording)
-        self.presentationMode.wrappedValue.dismiss()
+        dismiss()
     }
     
     func shareItem() {

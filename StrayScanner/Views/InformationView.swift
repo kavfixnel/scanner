@@ -9,82 +9,51 @@
 import SwiftUI
 
 struct InformationView: View {
-    let paddingLeftRight: CGFloat = 15
-    let paddingTextTop: CGFloat = 10
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        ZStack {
-            Color("BackgroundColor").ignoresSafeArea()
-            ScrollView {
-            VStack(alignment: .leading) {
-                Text("About This App").font(.title)
-                    .fontWeight(.bold)
-                Group {
-                bodyText("""
-This app lets you record video and depth datasets using the camera and LIDAR scanner.
-""")
-
-                heading("Transfering Datasets To Your Desktop Computer")
-                
-                bodyText("""
-The recorded datasets can be exported in several ways:
-
-1. Share directly from the app: Tap the "Share" button inside any recording to export it as a ZIP archive via AirDrop, email, or save to Files.
-
-2. Connect your device with the lightning cable:
-   • On Mac, access files through Finder sidebar > your device > "Files" tab > Stray Scanner
-   • On Windows, access files through iTunes
-   • Drag folders to your desired location (one folder per dataset)
-
-3. Use the Files app: Browse > On My iPhone > Stray Scanner, then export to another app or iCloud drive.
-""")
-}
-                Group {
-                heading("Source Code")
-                bodyText("This app is open source. You can find the source code behind the link below. The Github project also contains documentation and links to other related projects.")
-                    
-                bodyText("To report bugs, please open an issue on the Github project. Contributions are more than welcome.")
-                    
-                link(text: "Github project", destination:
-                    "https://github.com/StrayRobots/scanner")
-
+        NavigationStack {
+            List {
+                Section {
+                    Text("This app lets you record video and depth datasets using the camera and LiDAR scanner.")
                 }
-                Group {
-                heading("Disclaimer")
-                bodyText("This application is provided as is.\nIn no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
-                Spacer()
+                Section("Move recordings to a computer") {
+                    item("Share from the app", "Open a recording and tap Share to export it as a ZIP archive via AirDrop or email, or save it to Files.")
+                    item("Connect with a cable", "On a Mac, open Finder and select your device in the sidebar, then Files > Stray Scanner. On Windows, use iTunes. Drag the folders to where you want them. There is one folder per recording.")
+                    item("Use the Files app", "Go to Browse > On My iPhone > Stray Scanner, then export to another app or iCloud Drive.")
                 }
-            }.padding(.all, paddingLeftRight)
+                Section {
+                    Link("GitHub project", destination: URL(string: "https://github.com/StrayRobots/scanner")!)
+                } header: {
+                    Text("Source code")
+                } footer: {
+                    Text("This app is open source. The GitHub project also contains documentation and links to related projects. To report bugs, please open an issue there. Contributions are more than welcome.")
+                }
+                Section("Disclaimer") {
+                    Text("This application is provided as is. In no event shall the authors or copyright holders be liable for any claim, damages or other liability arising from using, or in connection with using the software.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        
+            .navigationTitle("About This App")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: { dismiss() }) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                }
+            }
         }
     }
-    
-    private func heading(_ text: String) -> some View {
-        Text(text)
-            .font(.title3)
-            .fontWeight(.bold)
-            .padding(.top, 20)
-    }
-    
-    private func bodyText(_ text: String) -> some View {
-        Text(text)
-            .font(.body)
-            .multilineTextAlignment(.leading)
-            .lineSpacing(1.25)
-            .padding(.top, paddingTextTop)
-    }
-    
-    private func link(text: String, destination: String) -> some View {
-        Text(text)
-            .font(.body)
-            .foregroundColor(Color.blue)
-            .padding(.top, paddingTextTop)
-            .onTapGesture {
-                let url = URL.init(string: destination)
-                guard let destinationUrl = url else { return }
-                UIApplication.shared.open(destinationUrl)
-            }
+
+    private func item(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.headline)
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 

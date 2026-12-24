@@ -17,177 +17,90 @@ let vertexData: [Float] = [
      1.0,  1.0, 0.0, 0.0
 ]
 
-enum RenderMode {
-    case depth
-    case rgb
-}
-
 class CameraRenderer {
-    private var device: MTLDevice!
-    private let rgbLayer: CAMetalLayer
-    private let depthLayer: CAMetalLayer
-    private var vertexBuffer: MTLBuffer!
-    private var rgbPipelineState: MTLRenderPipelineState!
-    private var depthPipelineState: MTLRenderPipelineState!
-    private var commandQueue: MTLCommandQueue!
-    private var rgbTextureY: MTLTexture!
-    private var rgbTextureCbCr: MTLTexture!
-    private var depthTexture: MTLTexture!
-    private lazy var textureCache: CVMetalTextureCache = makeTextureCache()
-    
-    public var renderMode: RenderMode = RenderMode.depth 
+    private let device: MTLDevice
+    private let layer: CAMetalLayer
+    private let vertexBuffer: MTLBuffer
+    private let pipelineState: MTLRenderPipelineState
+    private let commandQueue: MTLCommandQueue
+    private let textureCache: CVMetalTextureCache
+    private let emptyDepthTexture: MTLTexture
 
-    init(rgbLayer: CAMetalLayer, depthLayer: CAMetalLayer) {
-        self.rgbLayer = rgbLayer
-        self.depthLayer = depthLayer
-        initMetal()
+    /// 0 shows only the camera image, 1 only the depth map.
+    public var depthOpacity: Float = 0.0
+
+    init(layer: CAMetalLayer) {
+        self.layer = layer
+        device = MTLCreateSystemDefaultDevice()!
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = true
+
+        let dataSize = vertexData.count * MemoryLayout<Float>.size
+        vertexBuffer = device.makeBuffer(bytes: vertexData, length: dataSize, options: [])!
+        commandQueue = device.makeCommandQueue()!
+
+        var cache: CVMetalTextureCache!
+        CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
+        textureCache = cache
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: 1, height: 1, mipmapped: false)
+        emptyDepthTexture = device.makeTexture(descriptor: descriptor)!
+
+        pipelineState = CameraRenderer.makePipelineState(device: device, pixelFormat: layer.pixelFormat)
     }
 
     func render(frame: ARFrame) {
-        switch (renderMode) {
-            case .depth:
-                updateDepthTexture(frame: frame)
-                renderDepth()
-            case .rgb:
-                updateRGBTexture(frame: frame)
-                renderRGB()
+        guard let textureY = createTexture(fromPixelBuffer: frame.capturedImage, pixelFormat: .r8Unorm, planeIndex: 0),
+              let textureCbCr = createTexture(fromPixelBuffer: frame.capturedImage, pixelFormat: .rg8Unorm, planeIndex: 1) else { return }
+        // The first frames of a session can come without depth.
+        let depthTexture = frame.sceneDepth.flatMap {
+            createTexture(fromPixelBuffer: $0.depthMap, pixelFormat: .r32Float, planeIndex: 0)
         }
-    }
+        var opacity = depthTexture == nil ? 0.0 : depthOpacity
 
-    private func renderRGB() {
-        guard let drawable = rgbLayer.nextDrawable() else { return }
+        guard let drawable = layer.nextDrawable(), let commandBuffer = commandQueue.makeCommandBuffer() else { return }
         let renderPassDescriptor = MTLRenderPassDescriptor()
         renderPassDescriptor.colorAttachments[0].texture = drawable.texture
         renderPassDescriptor.colorAttachments[0].loadAction = .clear
-        renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1.0)
+        renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 1.0)
 
-        let commandBuffer = commandQueue.makeCommandBuffer()!
-        let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor)!
-        renderEncoder.pushDebugGroup("RGB")
+        guard let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else { return }
+        renderEncoder.label = "CameraAndDepthEncoder"
         renderEncoder.setCullMode(.none)
-        renderEncoder.label = "CustomCameraViewEncoder"
-        renderEncoder.setRenderPipelineState(rgbPipelineState)
+        renderEncoder.setRenderPipelineState(pipelineState)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-        renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 1)
-        renderEncoder.setFragmentTexture(rgbTextureY, index: 0)
-        renderEncoder.setFragmentTexture(rgbTextureCbCr, index: 1)
+        renderEncoder.setFragmentTexture(CVMetalTextureGetTexture(textureY), index: 0)
+        renderEncoder.setFragmentTexture(CVMetalTextureGetTexture(textureCbCr), index: 1)
+        renderEncoder.setFragmentTexture(depthTexture.flatMap { CVMetalTextureGetTexture($0) } ?? emptyDepthTexture, index: 2)
+        renderEncoder.setFragmentBytes(&opacity, length: MemoryLayout<Float>.size, index: 0)
         renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        renderEncoder.popDebugGroup()
         renderEncoder.endEncoding()
 
+        // The textures have to stay alive until the GPU is done with them.
+        commandBuffer.addCompletedHandler { _ in
+            withExtendedLifetime((textureY, textureCbCr, depthTexture)) {}
+        }
         commandBuffer.present(drawable)
         commandBuffer.commit()
     }
 
-    private func renderDepth() {
-        guard let drawable = depthLayer.nextDrawable() else { return }
-
-        let renderPassDescriptor = MTLRenderPassDescriptor()
-        renderPassDescriptor.colorAttachments[0].texture = drawable.texture
-        renderPassDescriptor.colorAttachments[0].loadAction = .clear
-        renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1.0)
-
-        let commandBuffer = commandQueue.makeCommandBuffer()!
-        let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor)!
-        renderEncoder.pushDebugGroup("Depth")
-        renderEncoder.setCullMode(.none)
-        renderEncoder.label = "DepthEncoder"
-        renderEncoder.setRenderPipelineState(depthPipelineState)
-        renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-        renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 1)
-        renderEncoder.setFragmentTexture(depthTexture, index: 0)
-        renderEncoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        renderEncoder.popDebugGroup()
-        renderEncoder.endEncoding()
-
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
-    }
-
-    private func initMetal() {
-        device = MTLCreateSystemDefaultDevice()
-        rgbLayer.device = device
-        rgbLayer.pixelFormat = .bgra8Unorm
-        rgbLayer.framebufferOnly = true
-
-        depthLayer.device = device
-        depthLayer.pixelFormat = .bgra8Unorm
-        depthLayer.framebufferOnly = true
-
-        let dataSize = vertexData.count * MemoryLayout<Float>.size
-        vertexBuffer = device.makeBuffer(bytes: vertexData, length: dataSize, options: [])
-
-        let imagePlaneVertexDescriptor = MTLVertexDescriptor()
-        // Vertices.
-        imagePlaneVertexDescriptor.attributes[0].format = .float2
-        imagePlaneVertexDescriptor.attributes[0].offset = 0
-        imagePlaneVertexDescriptor.attributes[0].bufferIndex = 0
-
-        // Texture coordinates.
-        imagePlaneVertexDescriptor.attributes[1].format = .float2
-        imagePlaneVertexDescriptor.attributes[1].offset = 8
-        imagePlaneVertexDescriptor.attributes[1].bufferIndex = 0
-
-        // Buffer layout.
-        imagePlaneVertexDescriptor.layouts[0].stride = 16
-        imagePlaneVertexDescriptor.layouts[0].stepRate = 1
-        imagePlaneVertexDescriptor.layouts[0].stepFunction = .perVertex
-
-        let defaultLibrary = device.makeDefaultLibrary()!
-
+    private static func makePipelineState(device: MTLDevice, pixelFormat: MTLPixelFormat) -> MTLRenderPipelineState {
+        let library = device.makeDefaultLibrary()!
         let pipeline = MTLRenderPipelineDescriptor()
-        pipeline.label = "CustomCameraView"
-        let vertexFunction = defaultLibrary.makeFunction(name: "drawRectangle")
-        pipeline.vertexFunction = vertexFunction
-        pipeline.fragmentFunction = defaultLibrary.makeFunction(name: "displayTexture")
-        pipeline.vertexDescriptor = imagePlaneVertexDescriptor
-        pipeline.colorAttachments[0].pixelFormat = .bgra8Unorm
-        pipeline.rasterSampleCount = 1
-
-        let depthPipeline = MTLRenderPipelineDescriptor()
-        depthPipeline.label = "DepthView"
-        depthPipeline.vertexFunction = vertexFunction
-        depthPipeline.fragmentFunction = defaultLibrary.makeFunction(name: "depthFragment")
-        depthPipeline.vertexDescriptor = imagePlaneVertexDescriptor
-        depthPipeline.colorAttachments[0].pixelFormat = depthLayer.pixelFormat
-        depthPipeline.rasterSampleCount = 1
-
-        rgbPipelineState = try! device.makeRenderPipelineState(descriptor: pipeline)
-        depthPipelineState = try! device.makeRenderPipelineState(descriptor: depthPipeline)
-
-        commandQueue = device.makeCommandQueue()
+        pipeline.label = "CameraAndDepthView"
+        pipeline.vertexFunction = library.makeFunction(name: "drawRectangle")
+        pipeline.fragmentFunction = library.makeFunction(name: "cameraAndDepthFragment")
+        pipeline.colorAttachments[0].pixelFormat = pixelFormat
+        return try! device.makeRenderPipelineState(descriptor: pipeline)
     }
 
-    private func updateRGBTexture(frame: ARFrame) {
-        let colorImage = frame.capturedImage
-        rgbTextureY = createTexture(fromPixelBuffer: colorImage, pixelFormat: .r8Unorm, planeIndex: 0)!
-        rgbTextureCbCr = createTexture(fromPixelBuffer: colorImage, pixelFormat: .rg8Unorm, planeIndex: 1)!
-    }
-
-    private func updateDepthTexture(frame: ARFrame) {
-        guard let sceneDepth = frame.sceneDepth else { return }
-        let depthImage = sceneDepth.depthMap
-        depthTexture = createTexture(fromPixelBuffer: depthImage, pixelFormat: .r32Float, planeIndex: 0)
-    }
-
-    private func createTexture(fromPixelBuffer pixelBuffer: CVPixelBuffer, pixelFormat: MTLPixelFormat, planeIndex: Int) -> MTLTexture? {
-        var mtlTexture: MTLTexture? = nil
+    private func createTexture(fromPixelBuffer pixelBuffer: CVPixelBuffer, pixelFormat: MTLPixelFormat, planeIndex: Int) -> CVMetalTexture? {
         let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, planeIndex)
         let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, planeIndex)
 
         var texture: CVMetalTexture? = nil
         let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, pixelFormat, width, height, planeIndex, &texture)
-        if status == kCVReturnSuccess {
-            mtlTexture = CVMetalTextureGetTexture(texture!)
-        }
-
-        return mtlTexture
+        return status == kCVReturnSuccess ? texture : nil
     }
-
-    private func makeTextureCache() -> CVMetalTextureCache {
-        var cache: CVMetalTextureCache!
-        CVMetalTextureCacheCreate(nil, nil, device, nil, &cache)
-        return cache
-    }
-
 }

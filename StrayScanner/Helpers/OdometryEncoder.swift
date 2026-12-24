@@ -13,7 +13,6 @@ import AVFoundation
 
 class OdometryEncoder {
     let path: URL
-    let q_AC = simd_quatf(ix: 1.0, iy: 0.0, iz: 0.0, r: 0.0)
     var transforms: [simd_float4x4] = []
     let fileHandle: FileHandle
     
@@ -33,9 +32,7 @@ class OdometryEncoder {
     func add(frame: ARFrame, currentFrame: Int) {
         let transform = frame.camera.transform
         transforms.append(transform)
-        let xyz: vector_float3 = getTranslation(T: transform)
-        let q_WA = simd_quatf(transform)
-        let q: vector_float4 = (q_WA * q_AC).vector
+        let (xyz, q) = OdometryEncoder.pose(of: frame.camera)
         let frameNumber = String(format: "%06d", currentFrame)
 
         let intrinsics = frame.camera.intrinsics
@@ -60,7 +57,14 @@ class OdometryEncoder {
         }
     }
 
-    private func getTranslation(T: simd_float4x4) -> vector_float3 {
+    /// Position and rotation (as x, y, z, w) of the camera, in the convention used in the dataset.
+    static func pose(of camera: ARCamera) -> (vector_float3, vector_float4) {
+        let q_AC = simd_quatf(ix: 1.0, iy: 0.0, iz: 0.0, r: 0.0)
+        let q_WA = simd_quatf(camera.transform)
+        return (getTranslation(T: camera.transform), (q_WA * q_AC).vector)
+    }
+
+    private static func getTranslation(T: simd_float4x4) -> vector_float3 {
         let t = T[3]
         return vector_float3(t.x, t.y, t.z)
     }

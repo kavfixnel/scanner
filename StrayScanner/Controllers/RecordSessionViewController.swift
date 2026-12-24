@@ -13,13 +13,25 @@ import ARKit
 import CoreData
 import CoreMotion
 import CoreLocation
+import Combine
 
-let FpsDividers: [Int] = [1, 2, 4, 12, 60]
-let AvailableFpsSettings: [Int] = FpsDividers.map { Int(60 / $0) }
-let FpsUserDefaultsKey: String = "FPS"
+let AvailableFpsSettings: [Int] = [60, 30, 15, 5, 1]
+let FpsUserDefaultsKey: String = "FPS" // Index in AvailableFpsSettings.
+let ResolutionUserDefaultsKey: String = "Resolution"
+let PhotosEnabledUserDefaultsKey: String = "PhotosEnabled"
+// Seconds between two photos while recording.
+let PhotoInterval: TimeInterval = 2.0
 // Locations older than this many seconds are not recorded, and the GPS button shows that there is no signal.
 let MaxLocationAge: TimeInterval = 15.0
 let GpsEnabledUserDefaultsKey: String = "GPSEnabled"
+
+enum ViewMode: String, CaseIterable, Identifiable {
+    case camera = "Camera"
+    case blend = "Blend"
+    case lidar = "LiDAR"
+
+    var id: String { rawValue }
+}
 
 class MetalView : UIView {
     override class var layerClass: AnyClass {
@@ -30,104 +42,171 @@ class MetalView : UIView {
     override var layer: CAMetalLayer {
         return super.layer as! CAMetalLayer
     }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = traitCollection.displayScale
+        layer.contentsScale = scale
+        layer.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+    }
 }
 
-class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocationManagerDelegate {
+/// Runs the camera session and records it. NewSessionView shows its published state and the controls.
+class RecordSessionViewController : UIViewController, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+    @Published var viewMode: ViewMode = .blend {
+        didSet { updateDepthOpacity() }
+    }
+    /// How much of the depth map is visible in the blend view, from 0 to 1.
+    @Published var blend: Float = 0.5 {
+        didSet { updateDepthOpacity() }
+    }
+    @Published private(set) var resolution: VideoResolution = .standard
+    @Published private(set) var fps: Int = AvailableFpsSettings[0]
+    @Published private(set) var photosEnabled: Bool = false
+    @Published private(set) var photoCount: Int = 0
+    @Published private(set) var gpsEnabled: Bool = false
+    @Published private(set) var gpsLabel: String = "GPS off"
+    @Published private(set) var hasGpsFix: Bool = false
+    @Published private(set) var startedRecording: Date?
+    /// The size of the files of the current recording so far.
+    @Published private(set) var recordedBytes: Int64 = 0
+    /// Called when a recording is done and the view can be closed.
+    var onFinished: (() -> Void)?
+
     private var unsupported: Bool = false
     private var arConfiguration: ARWorldTrackingConfiguration?
     private let session = ARSession()
     private let motionManager = CMMotionManager()
     private let locationManager = CLLocationManager()
     private var latestLocation: CLLocation?
+    private let metalView = MetalView()
     private var renderer: CameraRenderer?
-    private var updateLabelTimer: Timer?
-    private var updateGpsButtonTimer: Timer?
-    private var startedRecording: Date?
+    private var updateGpsLabelTimer: Timer?
+    private var updateSizeTimer: Timer?
     private var dataContext: NSManagedObjectContext!
     private var datasetEncoder: DatasetEncoder?
     private let imuOperationQueue = OperationQueue()
-    private var chosenFpsSetting: Int = 0
-    private var gpsEnabled: Bool = false
-    @IBOutlet private var rgbView: MetalView!
-    @IBOutlet private var depthView: MetalView!
-    @IBOutlet private var recordButton: RecordButton!
-    @IBOutlet private var timeLabel: UILabel!
-    @IBOutlet weak var fpsButton: UIButton!
-    @IBOutlet weak var gpsButton: UIButton!
-    var dismissFunction: Optional<() -> Void> = Optional.none
-    
-    func setDismissFunction(_ fn: Optional<() -> Void>) {
-        self.dismissFunction = fn
+    private var isTakingPhoto: Bool = false
+    private var lastPhotoTimestamp: TimeInterval?
+
+    /// The frame rate of the camera. Lower rates are recorded by skipping frames.
+    var cameraFps: Int {
+        return resolution.videoFormat(forPhotos: photosEnabled)?.framesPerSecond ?? AvailableFpsSettings[0]
     }
-    override func viewWillAppear(_ animated: Bool) {
-        self.chosenFpsSetting = UserDefaults.standard.integer(forKey: FpsUserDefaultsKey)
-        updateFpsSetting()
-        // Off until the user turns it on, so that nobody shares their location by accident.
-        self.gpsEnabled = UserDefaults.standard.bool(forKey: GpsEnabledUserDefaultsKey)
-        updateGpsButton()
+
+    override func loadView() {
+        view = metalView
     }
 
     override func viewDidLoad() {
+        super.viewDidLoad()
         guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         self.dataContext = appDelegate.persistentContainer.newBackgroundContext()
-        self.renderer = CameraRenderer(rgbLayer: rgbView.layer, depthLayer: depthView.layer)
+        self.renderer = CameraRenderer(layer: metalView.layer)
+        updateDepthOpacity()
 
-        depthView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(viewTapped)))
-        rgbView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(viewTapped)))
-        
-        setViewProperties()
+        metalView.backgroundColor = .black
         session.delegate = self
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         // Otherwise iOS can stop the updates for good when the device is held still during a recording.
         locationManager.pausesLocationUpdatesAutomatically = false
 
-        recordButton.setCallback { (recording: Bool) in
-            self.toggleRecording(recording)
-        }
-        fpsButton.layer.masksToBounds = true
-        fpsButton.layer.cornerRadius = 12.0
-        gpsButton.layer.masksToBounds = true
-        gpsButton.layer.cornerRadius = 12.0
-        gpsButton.titleLabel?.adjustsFontSizeToFitWidth = true
-        gpsButton.titleLabel?.minimumScaleFactor = 0.5
-        
         imuOperationQueue.qualityOfService = .userInitiated
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        session.pause();
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        loadSettings()
+        updateGpsLabel()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        startSession()
+        startLocationUpdates()
+        // Without a signal there are no location updates, so check regularly if the latest location is too old.
+        updateGpsLabelTimer?.invalidate()
+        updateGpsLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.updateGpsLabel()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        updateLabelTimer?.invalidate()
-        updateGpsButtonTimer?.invalidate()
+        super.viewWillDisappear(animated)
+        updateGpsLabelTimer?.invalidate()
+        updateSizeTimer?.invalidate()
         locationManager.stopUpdatingLocation()
         datasetEncoder = nil
     }
 
-    override func viewDidAppear(_ animated: Bool) {
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        session.pause()
+    }
+
+    // MARK: Settings
+
+    private func loadSettings() {
+        let defaults = UserDefaults.standard
+        let savedResolution = defaults.string(forKey: ResolutionUserDefaultsKey).flatMap { VideoResolution(rawValue: $0) }
+        if let saved = savedResolution, VideoResolution.available.contains(saved) {
+            resolution = saved
+        }
+        photosEnabled = defaults.bool(forKey: PhotosEnabledUserDefaultsKey)
+        let fpsIndex = defaults.integer(forKey: FpsUserDefaultsKey)
+        let savedFps = AvailableFpsSettings.indices.contains(fpsIndex) ? AvailableFpsSettings[fpsIndex] : AvailableFpsSettings[0]
+        fps = min(savedFps, cameraFps)
+        // Off until the user turns it on, so that nobody shares their location by accident.
+        gpsEnabled = defaults.bool(forKey: GpsEnabledUserDefaultsKey)
+    }
+
+    func select(resolution: VideoResolution) {
+        guard startedRecording == nil, resolution != self.resolution else { return }
+        self.resolution = resolution
+        UserDefaults.standard.set(resolution.rawValue, forKey: ResolutionUserDefaultsKey)
+        if fps > cameraFps {
+            select(fps: cameraFps)
+        }
         startSession()
-        startLocationUpdates()
-        // Without a signal there are no location updates, so check regularly if the latest location is too old.
-        updateGpsButtonTimer?.invalidate()
-        updateGpsButtonTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.updateGpsButton()
+    }
+
+    func select(fps: Int) {
+        guard startedRecording == nil, let index = AvailableFpsSettings.firstIndex(of: fps) else { return }
+        self.fps = fps
+        UserDefaults.standard.set(index, forKey: FpsUserDefaultsKey)
+    }
+
+    func setPhotosEnabled(_ enabled: Bool) {
+        guard startedRecording == nil, enabled != photosEnabled else { return }
+        photosEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: PhotosEnabledUserDefaultsKey)
+        startSession()
+    }
+
+    private func updateDepthOpacity() {
+        switch viewMode {
+            case .camera: renderer?.depthOpacity = 0.0
+            case .blend: renderer?.depthOpacity = blend
+            case .lidar: renderer?.depthOpacity = 1.0
         }
     }
 
     private func startSession() {
-        let config = ARWorldTrackingConfiguration()
-        arConfiguration = config
-        if !ARWorldTrackingConfiguration.isSupported || !ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+        guard ARWorldTrackingConfiguration.isSupported && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
             print("AR is not supported.")
             unsupported = true
-        } else {
-            config.frameSemantics.insert(.sceneDepth)
-            session.run(config)
+            return
         }
+        let config = ARWorldTrackingConfiguration()
+        if let videoFormat = resolution.videoFormat(forPhotos: photosEnabled) {
+            config.videoFormat = videoFormat
+        }
+        config.frameSemantics.insert(.sceneDepth)
+        arConfiguration = config
+        session.run(config, options: [.resetTracking, .removeExistingAnchors])
     }
-    
+
     // When GPS is on, location updates run whenever this view is visible, so that there is time to get a good fix before recording starts.
     private func startLocationUpdates() {
         if unsupported || !gpsEnabled { return }
@@ -145,7 +224,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
         // Also called when the manager is created. In that case, viewDidAppear starts the updates.
         if viewIfLoaded?.window != nil {
             startLocationUpdates()
-            updateGpsButton()
+            updateGpsLabel()
         }
     }
 
@@ -158,7 +237,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
                 datasetEncoder?.add(location: location)
             }
         }
-        updateGpsButton()
+        updateGpsLabel()
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -168,14 +247,14 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
     private func startRawIMU() {
         if self.motionManager.isAccelerometerAvailable {
             self.motionManager.accelerometerUpdateInterval = 1.0 / 1200.0 // Set update rate
-            self.motionManager.startAccelerometerUpdates(to: imuOperationQueue) { (data, error) in
+            self.motionManager.startAccelerometerUpdates(to: imuOperationQueue) { [weak self] (data, error) in
                 guard let data = data else {
                     if let error = error {
                         print("Error retrieving accelerometer data: \(error.localizedDescription)")
                     }
                     return
                 }
-                self.datasetEncoder?.addRawAccelerometer(data: data)
+                self?.datasetEncoder?.addRawAccelerometer(data: data)
             }
         } else {
             print("Accelerometer not available on this device.")
@@ -183,14 +262,14 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
 
         if self.motionManager.isGyroAvailable {
             self.motionManager.gyroUpdateInterval = 1.0 / 1200.0 // Set update rate
-            self.motionManager.startGyroUpdates(to: imuOperationQueue) { (data, error) in
+            self.motionManager.startGyroUpdates(to: imuOperationQueue) { [weak self] (data, error) in
                 guard let data = data else {
                     if let error = error {
                         print("Error retrieving gyroscope data: \(error.localizedDescription)")
                     }
                     return
                 }
-                self.datasetEncoder?.addRawGyroscope(data: data)
+                self?.datasetEncoder?.addRawGyroscope(data: data)
             }
         } else {
             print("Gyroscope not available on this device.")
@@ -208,32 +287,33 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
         }
     }
     
-    private func toggleRecording(_ recording: Bool) {
+    func toggleRecording() {
         if unsupported {
             showUnsupportedAlert()
-            return
-        }
-        if recording && self.startedRecording == nil {
+        } else if startedRecording == nil {
             startRecording()
-        } else if self.startedRecording != nil && !recording {
-            stopRecording()
         } else {
-            print("This should not happen. We are either not recording and want to stop, or we are recording and want to start.")
+            stopRecording()
         }
     }
 
     private func startRecording() {
-        self.startedRecording = Date()
-        // GPS can't be switched on or off in the middle of a recording.
-        gpsButton.isUserInteractionEnabled = false
-        updateTime()
-        updateLabelTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            self.updateTime()
-        }
-        datasetEncoder = DatasetEncoder(arConfiguration: arConfiguration!, fpsDivider: FpsDividers[chosenFpsSetting])
+        guard let configuration = arConfiguration else { return }
+        // The settings can't be changed in the middle of a recording.
+        startedRecording = Date()
+        photoCount = 0
+        isTakingPhoto = false
+        lastPhotoTimestamp = nil
+        datasetEncoder = DatasetEncoder(arConfiguration: configuration, fpsDivider: configuration.videoFormat.framesPerSecond / fps)
         // Updates can be sparse when standing still, so begin with the most recent fix.
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
             datasetEncoder?.add(location: location)
+        }
+        recordedBytes = 0
+        updateSizeTimer?.invalidate()
+        updateSizeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self = self, let encoder = self.datasetEncoder else { return }
+            self.recordedBytes = encoder.writtenBytes()
         }
         startRawIMU()
     }
@@ -244,9 +324,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
             return
         }
         startedRecording = nil
-        gpsButton.isUserInteractionEnabled = true
-        updateLabelTimer?.invalidate()
-        updateLabelTimer = nil
+        updateSizeTimer?.invalidate()
         // Stop IMU updates
         stopRawIMU()
         datasetEncoder?.wrapUp()
@@ -254,15 +332,14 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
             switch encoder.status {
                 case .allGood:
                     saveRecording(started, encoder)
-                case .videoEncodingError:
+                case .videoEncodingError, .directoryCreationError:
                     showError()
-                case .directoryCreationError:
-                    showError()
+                    return
             }
         } else {
             print("No dataset encoder. Something is wrong.")
         }
-        self.dismissFunction?()
+        onFinished?()
     }
 
     private func saveRecording(_ started: Date, _ encoder: DatasetEncoder) {
@@ -289,40 +366,13 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
             message: "Something went wrong when encoding video. This should not have happened. You might want to file a bug report.",
             preferredStyle: .alert)
         controller.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "Default Action"), style: .default, handler: { _ in
-            self.dismiss(animated: true, completion: nil)
+            self.onFinished?()
         }))
         self.present(controller, animated: true, completion: nil)
     }
 
-    private func updateTime() {
-        guard let started = self.startedRecording else { return }
-        let seconds = Date().timeIntervalSince(started)
-        let minutes: Int = Int(floor(seconds / 60).truncatingRemainder(dividingBy: 60))
-        let hours: Int = Int(floor(seconds / 3600))
-        let roundSeconds: Int = Int(floor(seconds.truncatingRemainder(dividingBy: 60)))
-        self.timeLabel.text = String(format: "%02d:%02d:%02d", hours, minutes, roundSeconds)
-    }
-
-    @objc func viewTapped() {
-        switch renderer!.renderMode {
-            case .depth:
-                renderer!.renderMode = RenderMode.rgb
-                rgbView.isHidden = false
-                depthView.isHidden = true
-            case .rgb:
-                renderer!.renderMode = RenderMode.depth
-                depthView.isHidden = false
-                rgbView.isHidden = true
-        }
-    }
-    
-    @IBAction func fpsButtonTapped() {
-        chosenFpsSetting = (chosenFpsSetting + 1) % AvailableFpsSettings.count
-        updateFpsSetting()
-        UserDefaults.standard.set(chosenFpsSetting, forKey: FpsUserDefaultsKey)
-    }
-
-    @IBAction func gpsButtonTapped() {
+    func toggleGps() {
+        guard startedRecording == nil else { return }
         gpsEnabled = !gpsEnabled
         UserDefaults.standard.set(gpsEnabled, forKey: GpsEnabledUserDefaultsKey)
         if gpsEnabled {
@@ -334,38 +384,58 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
             locationManager.stopUpdatingLocation()
             latestLocation = nil
         }
-        updateGpsButton()
+        updateGpsLabel()
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        self.renderer!.render(frame: frame)
+        // After changing the resolution, a few frames can still arrive in the old one.
+        guard frame.camera.imageResolution == arConfiguration?.videoFormat.imageResolution else { return }
+        renderer?.render(frame: frame)
         if startedRecording != nil {
             if let encoder = datasetEncoder {
                 encoder.add(frame: frame)
+                if photosEnabled {
+                    takePhotoIfNeeded(encoder: encoder, timestamp: frame.timestamp)
+                }
             } else {
                 print("There is no video encoder. That can't be good.")
             }
         }
     }
 
-    private func setViewProperties() {
-        self.view.backgroundColor = UIColor(named: "BackgroundColor")
-    }
-    
-    private func updateFpsSetting() {
-        let fps = AvailableFpsSettings[chosenFpsSetting]
-        let buttonLabel: String = "\(fps) fps"
-        fpsButton.setTitle(buttonLabel, for: UIControl.State.normal)
-    }
-    
-    private func updateGpsButton() {
-        let label = gpsButtonLabel()
-        if gpsButton.title(for: .normal) != label {
-            gpsButton.setTitle(label, for: .normal)
+    private func takePhotoIfNeeded(encoder: DatasetEncoder, timestamp: TimeInterval) {
+        if isTakingPhoto { return }
+        if let last = lastPhotoTimestamp, timestamp - last < PhotoInterval { return }
+        isTakingPhoto = true
+        lastPhotoTimestamp = timestamp
+        session.captureHighResolutionFrame { [weak self, weak encoder] (photo, error) in
+            DispatchQueue.main.async {
+                // The recording can be over by the time the photo arrives.
+                guard let self = self, let encoder = encoder, self.startedRecording != nil, self.datasetEncoder === encoder else { return }
+                self.isTakingPhoto = false
+                if let photo = photo {
+                    if encoder.add(photo: photo) {
+                        self.photoCount += 1
+                    }
+                } else {
+                    print("Could not take photo. \(error?.localizedDescription ?? "")")
+                }
+            }
         }
     }
 
-    private func gpsButtonLabel() -> String {
+    private func updateGpsLabel() {
+        let label = makeGpsLabel()
+        if gpsLabel != label {
+            gpsLabel = label
+        }
+        let hasFix = label.hasPrefix("GPS ±")
+        if hasGpsFix != hasFix {
+            hasGpsFix = hasFix
+        }
+    }
+
+    private func makeGpsLabel() -> String {
         if !gpsEnabled {
             return "GPS off"
         }
@@ -395,7 +465,7 @@ class RecordSessionViewController : UIViewController, ARSessionDelegate, CLLocat
     private func showUnsupportedAlert() {
         let alert = UIAlertController(title: "Unsupported device", message: "This device doesn't seem to have the required level of ARKit support.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-            self.dismissFunction?()
+            self.onFinished?()
         }))
         self.present(alert, animated: true)
     }

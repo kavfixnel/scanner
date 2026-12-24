@@ -22,14 +22,27 @@ distortion/          (optional, present when lens distortion data is available)
   - 000000.bin
   - 000001.bin
   - ...
+photos.csv           (optional, present when photos were taken)
+photos/              (optional, present when photos were taken)
+  - 000000.jpg
+  - 000001.jpg
+  - ...
 rgb.mp4
 ```
 
-`rgb.mp4` is an HEVC encoded video, which contains the recorded data from the iPhone's camera.
+`rgb.mp4` is an HEVC encoded video, which contains the recorded data from the iPhone's camera. It is stored in the landscape orientation of the camera sensor. The size of the video, and of the depth and confidence maps, depends on the resolution chosen in the app:
 
-The `depth/` directory contains the depth maps. One `.png` file per rgb frame. Each of these is a 16 bit grayscale png image. They have a height of 192 elements and width of 256 elements. The values are the measured depth in millimeters, for that pixel position. In [OpenCV](https://docs.opencv.org/4.5.5/), these can be read with `cv2.imread(depth_frame_path, -1)`.
+| Resolution | Video | Depth and confidence maps |
+|---|---|---|
+| 1080p | 1920 x 1080 | 256 x 144 |
+| 2K (default) | 1920 x 1440 | 256 x 192 |
+| 4K | 3840 x 2160 | 256 x 144 |
 
-The `confidence/` directory contains confidence maps corresponding to each depth map. They are grayscale png files encoding 192 x 256 element matrices. The values are either 0, 1 or 2. A higher value means a higher confidence.
+The camera records 1080p and 2K at 60 frames per second, and 4K at 30. For lower frame rates, the app skips frames. The intrinsics in `camera_matrix.csv` and `odometry.csv` are in pixels of the recorded video.
+
+The `depth/` directory contains the depth maps. One `.png` file per rgb frame. Each of these is a 16 bit grayscale png image. Their size is in the table above. The values are the measured depth in millimeters, for that pixel position. In [OpenCV](https://docs.opencv.org/4.5.5/), these can be read with `cv2.imread(depth_frame_path, -1)`.
+
+The `confidence/` directory contains confidence maps corresponding to each depth map. They are grayscale png files of the same size. The values are either 0, 1 or 2. A higher value means a higher confidence.
 
 The `camera_matrix.csv` is a 3 x 3 matrix containing the [camera intrinsic parameters](https://en.wikipedia.org/wiki/Camera_resectioning#Intrinsic_parameters) from the final recorded frame. This file is kept for backwards compatibility; for per-frame intrinsics use the `fx`, `fy`, `cx`, `cy` columns in `odometry.csv`.
 
@@ -81,6 +94,16 @@ The `gps.csv` file contains the location fixes received from iOS during the reco
 | vertical_accuracy | Uncertainty of the altitudes in meters (empty if unavailable) |
 
 The first row can be a fix from up to 15 seconds before the recording started, in which case its timestamp is earlier than the first frame in `odometry.csv`. Fixes come from whatever source iOS has available, so check `horizontal_accuracy` before relying on them, especially indoors.
+
+The `photos/` directory contains high resolution photos, taken about every two seconds while recording. They are only present when photos are turned on in the recording settings, which is off by default. The photos are in the landscape orientation of the camera sensor, like the video. `photos.csv` contains the camera pose and intrinsics of each photo. The first line is a header. The meaning of the fields are:
+
+| Field | <div style="width: 500px">Meaning</div> |
+|---|---|
+| timestamp | Timestamp in seconds, on the same clock as `odometry.csv` |
+| photo | Name of the photo without its extension e.g. `000005` |
+| x, y, z, qx, qy, qz, qw | Camera pose, as in `odometry.csv` |
+| fx, fy, cx, cy | Focal lengths and principal point, in pixels of the photo |
+| width, height | Size of the photo in pixels |
 
 The GPS button on the recording screen shows the current state. GPS is off by default. Tap the button before recording to turn GPS on or off. The app remembers the setting, and asks for location access the first time GPS is turned on.
 

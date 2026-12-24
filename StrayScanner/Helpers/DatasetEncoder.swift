@@ -26,6 +26,8 @@ class DatasetEncoder {
     private let imuEncoder: IMUEncoder
     private let distortionEncoder: DistortionEncoder
     private let locationEncoder: LocationEncoder
+    private let photoEncoder: PhotoEncoder
+    private let sizeCounter = FileSizeCounter()
     private var lastFrame: ARFrame?
     private var dispatchGroup = DispatchGroup()
     private var currentFrame: Int = -1
@@ -56,7 +58,7 @@ class DatasetEncoder {
         datasetDirectory = DatasetEncoder.createDirectory(id: &theId)
         self.id = theId
         self.rgbFilePath = datasetDirectory.appendingPathComponent("rgb.mp4")
-        self.rgbEncoder = VideoEncoder(file: self.rgbFilePath, width: width, height: height)
+        self.rgbEncoder = VideoEncoder(file: self.rgbFilePath, width: width, height: height, framesPerSecond: arConfiguration.videoFormat.framesPerSecond)
         self.depthFilePath = datasetDirectory.appendingPathComponent("depth", isDirectory: true)
         self.depthEncoder = DepthEncoder(outDirectory: self.depthFilePath)
         let confidenceFilePath = datasetDirectory.appendingPathComponent("confidence", isDirectory: true)
@@ -69,6 +71,7 @@ class DatasetEncoder {
         self.distortionEncoder = DistortionEncoder(datasetDirectory: datasetDirectory)
         self.gpsPath = datasetDirectory.appendingPathComponent("gps.csv", isDirectory: false)
         self.locationEncoder = LocationEncoder(url: self.gpsPath)
+        self.photoEncoder = PhotoEncoder(datasetDirectory: datasetDirectory, sizeCounter: sizeCounter)
     }
 
     func add(frame: ARFrame) {
@@ -103,6 +106,7 @@ class DatasetEncoder {
             self.odometryEncoder.add(frame: frame, currentFrame: frameNumber)
             self.distortionEncoder.add(frame: frame, currentFrame: frameNumber)
             self.lastFrame = frame
+            self.sizeCounter.add(self.frameFiles(frameNumber))
         }
     }
     
@@ -120,6 +124,22 @@ class DatasetEncoder {
 
     func add(location: CLLocation) {
         locationEncoder.add(location: location)
+    }
+
+    /// The size in bytes of the files written so far.
+    func writtenBytes() -> Int64 {
+        return sizeCounter.total + FileSizeCounter.size(of: [rgbFilePath, odometryPath, imuPath, gpsPath])
+    }
+
+    private func frameFiles(_ frameNumber: Int) -> [URL] {
+        let name = String(format: "%06d", frameNumber)
+        return ["depth/\(name).png", "confidence/\(name).png", "distortion/\(name).bin"].map {
+            datasetDirectory.appendingPathComponent($0, isDirectory: false)
+        }
+    }
+
+    func add(photo: ARFrame) -> Bool {
+        return photoEncoder.add(frame: photo)
     }
 
     private func tryWritingIMUData() {
@@ -150,6 +170,7 @@ class DatasetEncoder {
         self.odometryEncoder.done()
         self.distortionEncoder.done()
         self.locationEncoder.done()
+        self.photoEncoder.done()
         writeIntrinsics()
         switch self.rgbEncoder.status {
             case .allGood:
