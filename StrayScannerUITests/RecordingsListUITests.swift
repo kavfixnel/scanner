@@ -78,6 +78,40 @@ class RecordingsListUITests: XCTestCase {
         waitForRows(1)
     }
 
+    func testRename() {
+        launch(recordings: 2)
+        XCTAssertFalse(app.staticTexts["Living room"].exists)
+        rows.firstMatch.tap()
+
+        rename(to: "Attic", button: "Cancel")
+        rename(to: "Living room", button: "Save")
+        let name = app.buttons["recordingName"]
+        XCTAssertTrue(name.label.hasPrefix("Living room"), name.label)
+
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Living room"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Attic"].exists)
+
+        // The name is still there after a restart, which must not make new recordings.
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        waitForRows(2)
+        XCTAssertTrue(app.staticTexts["Living room"].exists)
+    }
+
+    private func rename(to newName: String, button: String, line: UInt = #line) {
+        tap(app.buttons["recordingName"], line: line)
+        let alert = app.alerts["Rename recording"]
+        let field = alert.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15), line: line)
+        let oldName = field.value as? String ?? ""
+        // The cursor is at the end.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldName.count) + newName)
+        alert.buttons[button].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 15), line: line)
+    }
+
     func testShare() {
         launch(recordings: 1)
         rows.firstMatch.tap()

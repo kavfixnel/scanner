@@ -110,6 +110,7 @@ struct SessionDetailView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Renames the recording")
+        .accessibilityIdentifier("recordingName")
     }
 
     private func startRenaming() {

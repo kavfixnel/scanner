@@ -7,6 +7,36 @@
 
 import Foundation
 
+/// The app's temporary files: ZIP files made for sharing, and the folders of recordings that are being deleted.
+enum TemporaryFiles {
+    /// Removes what is left if the app was closed before it could clean up. Call this when the app starts, while nothing uses these files.
+    static func removeLeftovers(in directory: URL = FileManager.default.temporaryDirectory) {
+        // Looks for them right away, so that files made later are never touched.
+        let files = leftovers(in: directory)
+        guard !files.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async { remove(files) }
+    }
+
+    static func remove(_ files: [URL]) {
+        for file in files {
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch let error {
+                print("Could not delete \(file.lastPathComponent). \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// iOS keeps files of its own in the same place, so this only finds names that the app gives.
+    static func leftovers(in directory: URL) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { file in
+            let name = file.lastPathComponent
+            return name.wholeMatch(of: /[0-9a-f]{10}\.zip/) != nil || UUID(uuidString: name) != nil
+        }
+    }
+}
+
 /// Utility class for creating shareable archives from recording datasets
 class ShareUtility {
     

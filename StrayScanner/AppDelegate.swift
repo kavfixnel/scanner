@@ -21,6 +21,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         appDaemon = AppDaemon(appDelegate: self)
         appDaemon?.nameOldRecordings()
         appDaemon?.recoverRecordings()
+        TemporaryFiles.removeLeftovers()
         return true
     }
 

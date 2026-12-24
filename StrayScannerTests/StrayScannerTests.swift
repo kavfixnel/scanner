@@ -320,3 +320,44 @@ class RecordingNamesTests: XCTestCase {
         XCTAssertEqual(try savedName(recording), "Scan 1")
     }
 }
+
+class TemporaryFilesTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testOnlyFilesOfTheAppAreRemoved() throws {
+        let deletedRecording = UUID().uuidString
+        let folder = directory.appendingPathComponent(deletedRecording, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["\(deletedRecording)/rgb.mp4", "0123456789.zip", "abcdef0123.zip", "other.zip", "0123456789.zip.part", "system.cache"] {
+            try Data([1]).write(to: directory.appendingPathComponent(name))
+        }
+
+        let leftovers = TemporaryFiles.leftovers(in: directory)
+        XCTAssertEqual(Set(leftovers.map(\.lastPathComponent)), [deletedRecording, "0123456789.zip", "abcdef0123.zip"])
+
+        TemporaryFiles.remove(leftovers)
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(Set(remaining), ["other.zip", "0123456789.zip.part", "system.cache"])
+    }
+
+    func testRemovesLeftoversInTheBackground() throws {
+        let archive = directory.appendingPathComponent("0123456789.zip")
+        try Data([1]).write(to: archive)
+        TemporaryFiles.removeLeftovers(in: directory)
+        let removed = expectation(for: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: archive.path) }, evaluatedWith: nil)
+        wait(for: [removed], timeout: 10.0)
+    }
+
+    func testMissingFolder() {
+        XCTAssertEqual(TemporaryFiles.leftovers(in: directory.appendingPathComponent("missing")), [])
+    }
+}
