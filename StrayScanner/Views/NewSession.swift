@@ -297,6 +297,7 @@ private struct RecordingSettingsView: View {
             Divider().padding(.vertical, 6)
             toggle("Photos", detail: "One every \(Int(PhotoInterval)) seconds", isOn: $settings.photosEnabled)
             toggle("GPS", detail: "Saves your location", isOn: $settings.gpsEnabled)
+            toggle("Lock exposure", detail: "And white balance", isOn: $settings.exposureLockEnabled)
             Divider().padding(.vertical, 6)
             Text(settings.sizeEstimate.description)
                 .font(.subheadline.weight(.semibold))
