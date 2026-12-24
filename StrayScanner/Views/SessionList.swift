@@ -89,7 +89,8 @@ struct SessionList: View {
 
     var body: some View {
         NavigationStack {
-            List(selection: $selection) {
+            // Without a selection otherwise, because the opened row would stay highlighted after going back.
+            List(selection: isSelecting ? $selection : nil) {
                 ForEach(viewModel.sessionsByDay, id: \.day) { group in
                     Section {
                         ForEach(group.sessions, id: \.objectID) { recording in
@@ -119,6 +120,7 @@ struct SessionList: View {
                 }
             }
             .navigationTitle(title)
+            .navigationDestination(for: Recording.self) { SessionDetailView(recording: $0) }
             .toolbar { toolbar }
             .environment(\.editMode, $editMode)
             .onAppear(perform: refresh)
@@ -154,7 +156,8 @@ struct SessionList: View {
     }
 
     private func row(_ recording: Recording) -> some View {
-        NavigationLink(destination: SessionDetailView(recording: recording)) {
+        // A link with a destination instead of a value would be greyed out while selecting.
+        NavigationLink(value: recording) {
             SessionRow(session: recording, size: viewModel.sizes[recording.objectID])
         }
         .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 16))
