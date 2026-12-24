@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Unit tests
+            target: StrayScannerTests
+          - name: UI tests
+            target: StrayScannerUITests
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the simulator
+        run: xcrun simctl bootstatus 'iPhone 17 Pro' -b
+      - name: Run the tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -workspace StrayScanner.xcworkspace \
+            -scheme StrayScanner \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -only-testing:${{ matrix.target }} \
+            -resultBundlePath results.xcresult \
+            CODE_SIGNING_ALLOWED=NO | grep -E --line-buffered "error:|^Test |Executed|\*\* "
+      - name: Keep the details of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: results.xcresult
+          retention-days: 7

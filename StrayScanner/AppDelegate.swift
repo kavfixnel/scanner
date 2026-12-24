@@ -15,6 +15,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
+        #if DEBUG && targetEnvironment(simulator)
+        SampleRecordings.replaceAllIfRequested(in: persistentContainer.viewContext)
+        #endif
         appDaemon = AppDaemon(appDelegate: self)
         appDaemon?.recoverRecordings()
         return true

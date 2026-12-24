@@ -92,10 +92,23 @@
 		70D124D22E1800000027BEEF /* RecordingVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123D22E1800000027BEEF /* RecordingVideo.swift */; };
 		70D125A52E1800000027BEEF /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A52E1800000027BEEF /* GlassStyle.swift */; };
 		70D125D22E1800000027BEEF /* RecordingVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123D22E1800000027BEEF /* RecordingVideo.swift */; };
+		5A7E57000000000000000065 /* CapturedFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000001 /* CapturedFrame.swift */; };
+		5A7E570000000000000000C9 /* CapturedFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000001 /* CapturedFrame.swift */; };
+		5A7E57000000000000000066 /* SampleRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000002 /* SampleRecordings.swift */; };
+		5A7E570000000000000000CA /* SampleRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000002 /* SampleRecordings.swift */; };
+		5A7E57000000000000000067 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000003 /* RecordingTests.swift */; };
+		5A7E57000000000000000068 /* RecordingsListUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000004 /* RecordingsListUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		387B578325EA5BB900132903 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 385999B125616F2A00F3F681 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 385999B825616F2A00F3F681;
+			remoteInfo = StrayScanner;
+		};
+		5A7E57000000000000000016 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 385999B125616F2A00F3F681 /* Project object */;
 			proxyType = 1;
@@ -160,6 +173,11 @@
 		70D123BF2E1800000027BEEF /* Signposts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signposts.swift; sourceTree = "<group>"; };
 		70D123A52E1800000027BEEF /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
 		70D123D22E1800000027BEEF /* RecordingVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingVideo.swift; sourceTree = "<group>"; };
+		5A7E57000000000000000001 /* CapturedFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturedFrame.swift; sourceTree = "<group>"; };
+		5A7E57000000000000000002 /* SampleRecordings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleRecordings.swift; sourceTree = "<group>"; };
+		5A7E57000000000000000003 /* RecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTests.swift; sourceTree = "<group>"; };
+		5A7E57000000000000000004 /* RecordingsListUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsListUITests.swift; sourceTree = "<group>"; };
+		5A7E57000000000000000012 /* StrayScannerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StrayScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +198,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		387B577B25EA5BB900132903 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A7E57000000000000000015 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -236,6 +261,7 @@
 				38FB73242573ECE2007D9CB0 /* BridgeHeader.h */,
 				385999BB25616F2B00F3F681 /* StrayScanner */,
 				387B577F25EA5BB900132903 /* StrayScannerTests */,
+				5A7E57000000000000000013 /* StrayScannerUITests */,
 				385999BA25616F2B00F3F681 /* Products */,
 				0905A155A958CE7B22575DF5 /* Pods */,
 				41382767AE5D9ABDCEFAD16D /* Frameworks */,
@@ -247,6 +273,7 @@
 			children = (
 				385999B925616F2B00F3F681 /* StrayScanner.app */,
 				387B577E25EA5BB900132903 /* StrayScannerTests.xctest */,
+				5A7E57000000000000000012 /* StrayScannerUITests.xctest */,
 				3863FE7E25FCBB0E00C1DA4F /* StrayScanner debug.app */,
 			);
 			name = Products;
@@ -286,6 +313,8 @@
 			isa = PBXGroup;
 			children = (
 				709259182E0B79AB00A7B62E /* ShareUtility.swift */,
+				5A7E57000000000000000001 /* CapturedFrame.swift */,
+				5A7E57000000000000000002 /* SampleRecordings.swift */,
 				38694C6C26D2C66F00546EA1 /* DatasetEncoder.swift */,
 				38694C6D26D2C66F00546EA1 /* ConfidenceEncoder.swift */,
 				38694C6E26D2C66F00546EA1 /* VideoEncoder.swift */,
@@ -323,6 +352,7 @@
 		387B577F25EA5BB900132903 /* StrayScannerTests */ = {
 			isa = PBXGroup;
 			children = (
+				5A7E57000000000000000003 /* RecordingTests.swift */,
 				387B578025EA5BB900132903 /* StrayScannerTests.swift */,
 				387B578225EA5BB900132903 /* Info.plist */,
 			);
@@ -360,6 +390,14 @@
 				DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		5A7E57000000000000000013 /* StrayScannerUITests */ = {
+			isa = PBXGroup;
+			children = (
+				5A7E57000000000000000004 /* RecordingsListUITests.swift */,
+			);
+			path = StrayScannerUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -419,6 +457,23 @@
 			productReference = 387B577E25EA5BB900132903 /* StrayScannerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		5A7E57000000000000000011 /* StrayScannerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A7E57000000000000000018 /* Build configuration list for PBXNativeTarget "StrayScannerUITests" */;
+			buildPhases = (
+				5A7E57000000000000000014 /* Sources */,
+				5A7E57000000000000000015 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A7E57000000000000000017 /* PBXTargetDependency */,
+			);
+			name = StrayScannerUITests;
+			productName = StrayScannerUITests;
+			productReference = 5A7E57000000000000000012 /* StrayScannerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -431,6 +486,10 @@
 				TargetAttributes = {
 					385999B825616F2A00F3F681 = {
 						CreatedOnToolsVersion = 11.7;
+					};
+					5A7E57000000000000000011 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = 385999B825616F2A00F3F681;
 					};
 					387B577D25EA5BB900132903 = {
 						CreatedOnToolsVersion = 12.4;
@@ -454,6 +513,7 @@
 			targets = (
 				385999B825616F2A00F3F681 /* StrayScanner */,
 				387B577D25EA5BB900132903 /* StrayScannerTests */,
+				5A7E57000000000000000011 /* StrayScannerUITests */,
 				3863FE5A25FCBB0E00C1DA4F /* StrayScanner debug */,
 			);
 		};
@@ -543,6 +603,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7E57000000000000000066 /* SampleRecordings.swift in Sources */,
+				5A7E57000000000000000065 /* CapturedFrame.swift in Sources */,
 				387B57C225EC065600132903 /* InformationView.swift in Sources */,
 				38E969CB2572608E00054CC4 /* NewSession.swift in Sources */,
 				3807420F27BBCF2D003194C1 /* lodepng.cpp in Sources */,
@@ -587,6 +649,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7E570000000000000000CA /* SampleRecordings.swift in Sources */,
+				5A7E570000000000000000C9 /* CapturedFrame.swift in Sources */,
 				3863FE5E25FCBB0E00C1DA4F /* InformationView.swift in Sources */,
 				3863FE5F25FCBB0E00C1DA4F /* NewSession.swift in Sources */,
 				3807421127BBD77B003194C1 /* lodepng.cpp in Sources */,
@@ -631,7 +695,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A7E57000000000000000067 /* RecordingTests.swift in Sources */,
 				387B578125EA5BB900132903 /* StrayScannerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A7E57000000000000000014 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A7E57000000000000000068 /* RecordingsListUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -642,6 +715,11 @@
 			isa = PBXTargetDependency;
 			target = 385999B825616F2A00F3F681 /* StrayScanner */;
 			targetProxy = 387B578325EA5BB900132903 /* PBXContainerItemProxy */;
+		};
+		5A7E57000000000000000017 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 385999B825616F2A00F3F681 /* StrayScanner */;
+			targetProxy = 5A7E57000000000000000016 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -928,6 +1006,34 @@
 			};
 			name = Release;
 		};
+		5A7E57000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScannerUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = StrayScanner;
+			};
+			name = Debug;
+		};
+		5A7E5700000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.keke.StrayScannerUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = StrayScanner;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -963,6 +1069,15 @@
 			buildConfigurations = (
 				387B578625EA5BB900132903 /* Debug */,
 				387B578725EA5BB900132903 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A7E57000000000000000018 /* Build configuration list for PBXNativeTarget "StrayScannerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A7E57000000000000000019 /* Debug */,
+				5A7E5700000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

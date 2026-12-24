@@ -160,6 +160,7 @@ struct SessionList: View {
         NavigationLink(value: recording) {
             SessionRow(session: recording, size: viewModel.sizes[recording.objectID])
         }
+        .accessibilityIdentifier("recording")
         .listRowInsets(EdgeInsets(top: 5, leading: 8, bottom: 5, trailing: 16))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // Without the destructive role, because that would remove the row before the user confirms.

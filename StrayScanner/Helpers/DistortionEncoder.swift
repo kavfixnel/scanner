@@ -18,9 +18,8 @@ class DistortionEncoder {
         self.distortionDirectory = datasetDirectory.appendingPathComponent("distortion", isDirectory: true)
     }
 
-    func add(frame: ARFrame, currentFrame: Int) {
-        guard let calibration = frame.capturedDepthData?.cameraCalibrationData,
-              let lookupTable = calibration.lensDistortionLookupTable else { return }
+    func add(frame: CapturedFrame, currentFrame: Int) {
+        guard let lookupTable = frame.lensDistortionLookupTable else { return }
 
         if !isInitialized {
             isInitialized = true
