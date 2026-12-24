@@ -218,3 +218,13 @@ class RecordingDetailsTests: XCTestCase {
         XCTAssertEqual(RecordingDetails.videoDescription(size: CGSize(width: 640, height: 480), frameRate: 0), "640 × 480")
     }
 }
+
+class ScanNamesTests: XCTestCase {
+    func testNumbersCountUp() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(ScanNames.next(defaults: defaults), "Scan 1")
+        XCTAssertEqual(ScanNames.next(defaults: defaults), "Scan 2")
+    }
+}

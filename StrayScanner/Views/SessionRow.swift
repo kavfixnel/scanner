@@ -10,7 +10,7 @@ import SwiftUI
 import AVFoundation
 
 struct SessionRow: View {
-    let session: Recording
+    @ObservedObject var session: Recording
     /// In bytes, or nil until it is known.
     let size: Int64?
     @State private var thumbnail: UIImage?
@@ -30,8 +30,9 @@ struct SessionRow: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(session.displayName)
                     .font(.headline)
+                    .lineLimit(1)
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -42,13 +43,13 @@ struct SessionRow: View {
         }
     }
 
-    private var title: String {
-        return session.createdAt?.formatted(date: .omitted, time: .shortened) ?? "Session"
-    }
-
     private var subtitle: String {
-        guard let size = size else { return session.durationText }
-        return "\(session.durationText) · \(size.fileSizeText)"
+        let parts = [
+            session.createdAt?.formatted(date: .omitted, time: .shortened),
+            session.durationText(abbreviated: true),
+            size?.fileSizeText
+        ]
+        return parts.compactMap { $0 }.joined(separator: " · ")
     }
 }
 

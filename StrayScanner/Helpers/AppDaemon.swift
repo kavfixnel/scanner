@@ -17,6 +17,23 @@ class AppDaemon {
         dataContext = appDelegate.persistentContainer.viewContext
     }
 
+    /// Earlier versions gave names that were never shown and could repeat. Replaces them once, before any name can be changed.
+    public func nameOldRecordings() {
+        guard ScanNames.isFirstUse, let context = dataContext else { return }
+        let request = NSFetchRequest<Recording>(entityName: "Recording")
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        do {
+            for recording in try context.fetch(request) {
+                recording.name = ScanNames.next()
+            }
+            if context.hasChanges {
+                try context.save()
+            }
+        } catch let error {
+            print("Could not name the old recordings. \(error.localizedDescription)")
+        }
+    }
+
     /// Adds recordings to the list that are missing there, because the app ended before they were completely saved.
     public func recoverRecordings() {
         guard let context = dataContext,
@@ -34,7 +51,7 @@ class AppDaemon {
                 recording.setValue(UUID(), forKey: "id")
                 recording.setValue(duration, forKey: "duration")
                 recording.setValue(try folder.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date(), forKey: "createdAt")
-                recording.setValue("Recovered recording", forKey: "name")
+                recording.setValue(ScanNames.next(), forKey: "name")
                 recording.setValue("\(name)/rgb.mp4", forKey: "rgbFilePath")
                 recording.setValue("\(name)/depth/", forKey: "depthFilePath")
             }

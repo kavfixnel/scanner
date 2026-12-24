@@ -10,10 +10,12 @@ import SwiftUI
 import MapKit
 
 struct SessionDetailView: View {
-    let recording: Recording
+    @ObservedObject var recording: Recording
     @Environment(\.dismiss) private var dismiss
     @State private var showingShareSheet = false
     @State private var showingDeleteAlert = false
+    @State private var showingRenameAlert = false
+    @State private var newName = ""
     @State private var tempPackageURL: URL?
     @State private var isCreatingPackage = false
     @StateObject private var playback = VideoPlayback()
@@ -36,21 +38,10 @@ struct SessionDetailView: View {
         }
         .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .bottom) { buttons }
-        .navigationTitle(title)
+        .navigationTitle(recording.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let created = recording.createdAt {
-                ToolbarItem(placement: .principal) {
-                    VStack(spacing: 0) {
-                        Text(created.formatted(date: .long, time: .omitted))
-                            .font(.headline)
-                        Text(created.formatted(date: .omitted, time: .shortened))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
+            ToolbarItem(placement: .principal) { nameButton }
         }
         .task {
             if let url = recording.absoluteRgbPath() {
@@ -75,6 +66,11 @@ struct SessionDetailView: View {
                 }
             }
         }
+        .alert("Rename recording", isPresented: $showingRenameAlert) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { recording.rename(to: newName) }
+        }
         .alert("Delete this recording?", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive, action: deleteItem)
@@ -92,13 +88,39 @@ struct SessionDetailView: View {
         }
     }
 
-    private var title: String {
-        return recording.createdAt?.formatted(date: .long, time: .shortened) ?? recording.name ?? "Recording"
+    private var nameButton: some View {
+        Button(action: startRenaming) {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(recording.displayName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Image(systemName: "pencil")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                if let created = recording.createdAt {
+                    Text(created.formatted(date: .long, time: .shortened))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Renames the recording")
+    }
+
+    private func startRenaming() {
+        playback.pause()
+        newName = recording.displayName
+        showingRenameAlert = true
     }
 
     private var detailRows: some View {
         VStack(spacing: 0) {
-            detailRow("Length", recording.durationText)
+            detailRow("Length", recording.durationText())
             Divider().padding(.leading, 16)
             detailRow("Size", details?.size?.fileSizeText ?? "–")
             Divider().padding(.leading, 16)

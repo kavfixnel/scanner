@@ -13,6 +13,18 @@ import CoreData
 @objc(Recording)
 public class Recording: NSManagedObject {
 
+    /// Changes the name shown in the app. The files keep theirs. Does nothing if the new name is empty.
+    func rename(to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != name else { return }
+        name = trimmed
+        do {
+            try managedObjectContext?.save()
+        } catch let error as NSError {
+            print("Could not rename recording. \(error), \(error.userInfo)")
+        }
+    }
+
     /// Removes the recordings and their files.
     static func delete(_ recordings: [Recording]) {
         guard let context = recordings.first?.managedObjectContext else { return }
@@ -46,5 +58,20 @@ public class Recording: NSManagedObject {
         } catch let error as NSError {
             print("Could not delete \(folder.path). \(error), \(error.userInfo)")
         }
+    }
+}
+
+/// The names of new recordings: "Scan 1", "Scan 2" and so on. Numbers are not used again after a recording is deleted.
+enum ScanNames {
+    private static let key = "LastScanNumber"
+
+    static var isFirstUse: Bool {
+        return UserDefaults.standard.object(forKey: key) == nil
+    }
+
+    static func next(defaults: UserDefaults = .standard) -> String {
+        let number = defaults.integer(forKey: key) + 1
+        defaults.set(number, forKey: key)
+        return "Scan \(number)"
     }
 }

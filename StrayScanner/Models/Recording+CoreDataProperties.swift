@@ -46,10 +46,14 @@ extension Recording {
         return Optional.none
     }
 
-    /// For example "1 minute 24 seconds".
-    var durationText: String {
+    var displayName: String {
+        return name ?? "Recording"
+    }
+
+    /// For example "1 minute, 24 seconds", or "1 min, 24 sec" if abbreviated.
+    func durationText(abbreviated: Bool = false) -> String {
         let seconds = Duration.seconds(Int(duration.rounded()))
-        return seconds.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+        return seconds.formatted(.units(allowed: [.hours, .minutes, .seconds], width: abbreviated ? .abbreviated : .wide))
     }
 
     private func pathsRelativeTo() -> URL {
