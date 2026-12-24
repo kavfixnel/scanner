@@ -20,6 +20,8 @@ import Combine
 let PhotoInterval: TimeInterval = 2.0
 // Locations older than this many seconds are not recorded, and the GPS status shows that there is no signal.
 let MaxLocationAge: TimeInterval = 15.0
+// About one minute of 4K video with photos.
+let MinFreeStorage: Int64 = 400_000_000
 
 class MetalView : UIView {
     override class var layerClass: AnyClass {
@@ -261,10 +263,24 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         }
     }
 
+    private func hasFreeStorage() -> Bool {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Recordings can still be made if the system doesn't tell.
+        guard let bytes = values?.volumeAvailableCapacityForImportantUsage else { return true }
+        return bytes > MinFreeStorage
+    }
+
     private func startRecording() {
         // The settings may have changed just before.
         updateVideoFormat()
         guard let configuration = arConfiguration else { return }
+        if !hasFreeStorage() {
+            let alert = UIAlertController(title: "Not enough storage", message: "Free up some storage on this device to make a recording.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            Self.presentOnTop(alert)
+            return
+        }
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()
         photoCount = 0
