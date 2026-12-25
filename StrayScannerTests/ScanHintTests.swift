@@ -121,6 +121,9 @@ class ScanHintTests: XCTestCase {
         XCTAssertFalse(ScanHintDetector.isDark(exif: exif(iso: 3200, seconds: 0.01)))
         XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 6400, seconds: 0.01)))
         XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 3200, seconds: 0.02)))
+        // The reported time can be slightly less than 1/100 s.
+        XCTAssertFalse(ScanHintDetector.isDark(exif: exif(iso: 4000, seconds: 0.0100001)))
+        XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 5000, seconds: 0.0099999)))
         // Nothing is known about the light.
         XCTAssertFalse(ScanHintDetector.isDark(exif: [:]))
     }
