@@ -20,7 +20,7 @@ GitHub runs all tests on every pull request, see [tests.yml](../.github/workflow
 | Where | What |
 |---|---|
 | `StrayScannerTests/RecordingTests.swift` | Makes complete recordings from made-up camera data, and checks every saved file |
-| `StrayScannerTests/StrayScannerTests.swift` | Single parts, such as frame timing, metadata, names, the recording details and the cleanup of temporary files. Also measures how fast depth images are saved. |
+| `StrayScannerTests/StrayScannerTests.swift` | Single parts, such as frame timing, metadata, names, the recording details, the ZIP files for sharing and the cleanup of temporary files. Also measures how fast depth images are saved. |
 | `StrayScannerTests/ExposureLockTests.swift` | Locks exposure and white balance of a made-up camera, and checks the setting |
 | `StrayScannerUITests` | Taps through the recordings list: deleting, renaming and sharing |
 

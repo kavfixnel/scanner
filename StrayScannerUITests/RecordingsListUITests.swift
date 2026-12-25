@@ -63,7 +63,7 @@ class RecordingsListUITests: XCTestCase {
         rows.element(boundBy: 0).tap()
         rows.element(boundBy: 1).tap()
         XCTAssertTrue(app.navigationBars["2 Selected"].waitForExistence(timeout: 15))
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete 2'")).firstMatch)
+        tap(app.buttons["Delete selected"])
         tap(app.alerts["Delete 2 recordings?"].buttons["Delete"])
         waitForRows(1)
         XCTAssertTrue(app.navigationBars["Recordings"].waitForExistence(timeout: 15))
@@ -110,6 +110,31 @@ class RecordingsListUITests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldName.count) + newName)
         alert.buttons[button].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 15), line: line)
+    }
+
+    func testShareSelected() {
+        launch(recordings: 3)
+        tap(app.buttons["Select"])
+        XCTAssertFalse(app.buttons["Share"].isEnabled)
+        XCTAssertFalse(app.buttons["Delete selected"].isEnabled)
+        rows.element(boundBy: 0).tap()
+        rows.element(boundBy: 1).tap()
+
+        let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share 2'")).firstMatch
+        let sheet = app.otherElements["ActivityListView"]
+        tap(share)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60))
+        // The title of the share sheet.
+        let title = app.descendants(matching: .any)["2 Documents"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.alerts["Export Failed"].exists)
+
+        // Swiping the sheet down keeps the selection. It only opens again once the app has removed the first ZIP files.
+        let top = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 700)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 15))
+        tap(share)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60))
     }
 
     func testShare() {
