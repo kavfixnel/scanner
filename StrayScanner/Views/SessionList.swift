@@ -86,6 +86,7 @@ struct SessionList: View {
     @State private var selection = Set<NSManagedObjectID>()
     @State private var recordingsToDelete: [Recording] = []
     @State private var showingDeleteAlert = false
+    @StateObject private var share = RecordingShare()
 
     var body: some View {
         NavigationStack {
@@ -106,6 +107,8 @@ struct SessionList: View {
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(.compact)
+            // The selection stays as it is while the ZIP files are made.
+            .allowsHitTesting(share.progress == nil)
             .overlay {
                 if viewModel.sessions.isEmpty {
                     ContentUnavailableView("No Recordings", systemImage: "cube.transparent",
@@ -114,7 +117,7 @@ struct SessionList: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if isSelecting {
-                    deleteButton
+                    selectionButtons
                 } else {
                     newRecordingButton
                 }
@@ -137,6 +140,7 @@ struct SessionList: View {
             } message: {
                 Text(deleteMessage)
             }
+            .shareSheet(for: share, completed: stopSelecting)
         }
         .sheet(isPresented: $showingInfo) {
             InformationView()
@@ -178,9 +182,11 @@ struct SessionList: View {
                 Button(allSelected ? "Deselect All" : "Select All") {
                     selection = allSelected ? [] : Set(viewModel.sessions.map(\.objectID))
                 }
+                .disabled(share.progress != nil)
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", action: stopSelecting)
+                    .disabled(share.progress != nil)
             }
         } else {
             if !viewModel.sessions.isEmpty {
@@ -210,29 +216,65 @@ struct SessionList: View {
         return viewModel.sessions.filter { selection.contains($0.objectID) }
     }
 
-    private var deleteButton: some View {
-        Button(action: { confirmDeleting(selectedRecordings) }) {
-            HStack(spacing: 10) {
-                Image(systemName: "trash")
-                Text(deleteButtonTitle)
+    private var selectionButtons: some View {
+        HStack(spacing: 12) {
+            Button(action: shareRecordings) {
+                HStack(spacing: 8) {
+                    if let progress = share.progress {
+                        // A large one would make the button higher.
+                        ProgressView()
+                            .controlSize(.regular)
+                            .tint(.white)
+                        Text("Preparing \(progress.current) of \(progress.total)…")
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                        Text(shareButtonTitle)
+                    }
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
             }
-            .font(.headline)
-            .foregroundStyle(selection.isEmpty ? Color.secondary : Color.red)
-            .padding(.leading, 22)
-            .padding(.trailing, 26)
-            .frame(height: 56)
-            .contentShape(Capsule())
+            .glassButtonStyle(prominent: true)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(selection.isEmpty)
+            // Not disabled, because that would make the progress hard to read.
+            .allowsHitTesting(share.progress == nil)
+
+            if share.progress != nil {
+                roundButton("xmark", label: "Cancel sharing", color: .primary, action: share.cancel)
+            } else {
+                roundButton("trash", label: "Delete selected", color: selection.isEmpty ? .secondary : .red) {
+                    confirmDeleting(selectedRecordings)
+                }
+                .disabled(selection.isEmpty)
+            }
         }
-        .buttonStyle(.plain)
-        .glass(in: Capsule(), interactive: true)
-        .disabled(selection.isEmpty)
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
 
-    private var deleteButtonTitle: String {
-        guard !selection.isEmpty else { return "Delete" }
+    private func roundButton(_ image: String, label: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: image)
+                .font(.title3)
+                .foregroundStyle(color)
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glass(in: Circle(), interactive: true)
+        .accessibilityLabel(label)
+    }
+
+    private var shareButtonTitle: String {
+        guard !selection.isEmpty else { return "Share" }
         let size = viewModel.totalSize(selectedRecordings).map { " · \($0.fileSizeText)" } ?? ""
-        return "Delete \(selection.count)\(size)"
+        return "Share \(selection.count)\(size)"
+    }
+
+    private func shareRecordings() {
+        share.start(selectedRecordings.compactMap { $0.directoryPath() })
     }
 
     private var deleteTitle: String {
