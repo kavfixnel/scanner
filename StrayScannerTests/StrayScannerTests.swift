@@ -545,3 +545,22 @@ class RecordingArchivesTests: XCTestCase {
         XCTAssertNil(share.archives)
     }
 }
+
+class AppVersionTests: XCTestCase {
+    func testShowsVersionAndBuildNumber() {
+        XCTAssertEqual(RecordingMetadata.App(name: "Spolia", version: "1.5.0", build: "2").fullVersion, "1.5.0 (2)")
+        XCTAssertEqual(RecordingMetadata.App(name: "Spolia", version: "1.5.0", build: "").fullVersion, "1.5.0")
+    }
+
+    func testVersionComesFromTheApp() throws {
+        let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        XCTAssertEqual(RecordingMetadata.App.current.fullVersion, "\(version) (\(build))")
+        // Semantic versioning, see docs/releasing.md
+        XCTAssertNotNil(version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), version)
+    }
+
+    func testAboutPageHasItsIcon() {
+        XCTAssertNotNil(UIImage(named: "AboutIcon"))
+    }
+}

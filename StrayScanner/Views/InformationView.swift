@@ -27,6 +27,11 @@ struct InformationView: View {
     private var content: some View {
         List {
             Section {
+                header
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+            }
+            Section {
                 Text("Spolia records video together with LiDAR depth and the movement of the camera, so that software on a computer can rebuild the place in 3D.")
             }
             Section("Copy to a computer") {
@@ -41,6 +46,19 @@ struct InformationView: View {
             } footer: {
                 Text("Spolia is based on Stray Scanner, an open source app by Stray Robots.")
             }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            Image("AboutIcon")
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+            Text("Spolia")
+                .font(.title2.bold())
+            Text("Version \(RecordingMetadata.App.current.fullVersion)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 }

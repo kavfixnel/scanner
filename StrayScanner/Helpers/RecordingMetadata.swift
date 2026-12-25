@@ -109,6 +109,11 @@ extension RecordingMetadata.App {
         }
         return Self(name: info("CFBundleDisplayName"), version: info("CFBundleShortVersionString"), build: info("CFBundleVersion"))
     }
+
+    /// The version with the build number, such as 1.5.0 (2).
+    var fullVersion: String {
+        return build.isEmpty ? version : "\(version) (\(build))"
+    }
 }
 
 extension RecordingMetadata.Device {

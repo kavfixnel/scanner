@@ -42,6 +42,15 @@ class RecordingsListUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Select"].exists)
     }
 
+    func testAboutShowsTheVersion() {
+        launch(recordings: 0)
+        tap(app.buttons["About"])
+        let version = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"Version \d+\.\d+\.\d+ \(\d+\)"#)).firstMatch
+        XCTAssertTrue(version.waitForExistence(timeout: 15))
+        tap(app.buttons["Done"])
+        XCTAssertTrue(app.navigationBars["Recordings"].waitForExistence(timeout: 15))
+    }
+
     func testSwipeToDelete() {
         launch(recordings: 2)
         rows.firstMatch.swipeLeft()
