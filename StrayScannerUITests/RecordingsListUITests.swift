@@ -45,7 +45,7 @@ class RecordingsListUITests: XCTestCase {
     func testAboutShowsTheVersion() {
         launch(recordings: 0)
         tap(app.buttons["About"])
-        let version = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"Version \d+\.\d+\.\d+ \(\d+\)"#)).firstMatch
+        let version = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"Version \d+\.\d+\.\d+"#)).firstMatch
         XCTAssertTrue(version.waitForExistence(timeout: 15))
         tap(app.buttons["Done"])
         XCTAssertTrue(app.navigationBars["Recordings"].waitForExistence(timeout: 15))

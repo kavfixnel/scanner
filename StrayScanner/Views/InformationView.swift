@@ -56,7 +56,7 @@ struct InformationView: View {
                 .accessibilityHidden(true)
             Text("Spolia")
                 .font(.title2.bold())
-            Text("Version \(RecordingMetadata.App.current.fullVersion)")
+            Text("Version \(RecordingMetadata.App.current.version)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
