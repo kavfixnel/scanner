@@ -212,12 +212,10 @@ private struct RecordingShareSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: Binding(get: { share.archives }, set: { if $0 == nil { share.closeSheet() } })) { archives in
-                ShareSheet(activityItems: archives.files) { _, sent, _, _ in
-                    DispatchQueue.main.async {
-                        share.finish(archives)
-                        if sent { completed() }
-                    }
+            .background {
+                ShareSheet(archives: share.archives) { archives, sent in
+                    share.finish(archives)
+                    if sent { completed() }
                 }
             }
             .alert("Export Failed", isPresented: Binding(get: { share.error != nil }, set: { if !$0 { share.error = nil } })) {
@@ -228,26 +226,44 @@ private struct RecordingShareSheet: ViewModifier {
     }
 }
 
-struct ShareSheet: UIViewControllerRepresentable {
-    let activityItems: [Any]
-    let applicationActivities: [UIActivity]? = nil
-    let completionWithItemsHandler: UIActivityViewController.CompletionWithItemsHandler?
-    
-    init(activityItems: [Any], completionHandler: UIActivityViewController.CompletionWithItemsHandler? = nil) {
-        self.activityItems = activityItems
-        self.completionWithItemsHandler = completionHandler
+/// An empty view that opens the share sheet when there are archives. In a SwiftUI sheet, iOS wouldn't tell the app
+/// when the user swipes it down, and the ZIP files would stay.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let archives: RecordingArchives?
+    /// Called when iOS is done with the files, with true if they were sent.
+    let finished: (RecordingArchives, Bool) -> Void
+
+    final class Coordinator {
+        var shown: UUID?
     }
-    
-    func makeUIViewController(context: UIViewControllerRepresentableContext<ShareSheet>) -> UIActivityViewController {
-        let controller = UIActivityViewController(
-            activityItems: activityItems,
-            applicationActivities: applicationActivities
-        )
-        controller.completionWithItemsHandler = completionWithItemsHandler
-        return controller
+
+    func makeCoordinator() -> Coordinator {
+        return Coordinator()
     }
-    
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: UIViewControllerRepresentableContext<ShareSheet>) {
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        return UIViewController()
+    }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        guard let archives, context.coordinator.shown != archives.id else { return }
+        context.coordinator.shown = archives.id
+        // Not while SwiftUI is updating its views.
+        DispatchQueue.main.async {
+            guard host.view.window != nil else { return finished(archives, false) }
+            let sheet = UIActivityViewController(activityItems: archives.files, applicationActivities: nil)
+            sheet.completionWithItemsHandler = { [weak host] _, sent, _, _ in
+                DispatchQueue.main.async {
+                    // The sheet can still be open, for example after cancelling in the app that was picked.
+                    if let host, host.presentedViewController is UIActivityViewController {
+                        host.dismiss(animated: true)
+                    }
+                    finished(archives, sent)
+                }
+            }
+            sheet.popoverPresentationController?.sourceView = host.view
+            host.present(sheet, animated: true)
+        }
     }
 }
 

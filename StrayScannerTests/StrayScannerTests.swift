@@ -482,11 +482,10 @@ class RecordingArchivesTests: XCTestCase {
         let archives = try XCTUnwrap(share.archives)
         XCTAssertEqual(archives.files.count, 2)
 
-        // iOS can still be sending the files when the share sheet closes.
-        share.closeSheet()
-        XCTAssertNil(share.archives)
         XCTAssertEqual(try temporaryFiles(), [archives.folder.lastPathComponent])
+
         share.finish(archives)
+        XCTAssertNil(share.archives)
         XCTAssertEqual(try temporaryFiles(), [])
     }
 

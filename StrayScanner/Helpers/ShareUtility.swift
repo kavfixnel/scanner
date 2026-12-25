@@ -179,11 +179,6 @@ final class RecordingShare: ObservableObject {
         progress = nil
     }
 
-    /// Closes the share sheet. The files stay, because iOS can still be sending them.
-    func closeSheet() {
-        archives = nil
-    }
-
     /// Call this when iOS is done with the files.
     func finish(_ archives: RecordingArchives) {
         archives.remove()
