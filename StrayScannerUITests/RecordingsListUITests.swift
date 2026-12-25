@@ -119,11 +119,22 @@ class RecordingsListUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Delete selected"].isEnabled)
         rows.element(boundBy: 0).tap()
         rows.element(boundBy: 1).tap()
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share 2'")).firstMatch)
-        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 60))
+
+        let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share 2'")).firstMatch
+        let sheet = app.otherElements["ActivityListView"]
+        tap(share)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60))
         // The title of the share sheet.
-        XCTAssertTrue(app.descendants(matching: .any)["2 Documents"].waitForExistence(timeout: 15))
+        let title = app.descendants(matching: .any)["2 Documents"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertFalse(app.alerts["Export Failed"].exists)
+
+        // Swiping the sheet down keeps the selection. It only opens again once the app has removed the first ZIP files.
+        let top = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 700)))
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 15))
+        tap(share)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 60))
     }
 
     func testShare() {
