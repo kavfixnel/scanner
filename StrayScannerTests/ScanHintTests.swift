@@ -135,6 +135,10 @@ class ScanHintTests: XCTestCase {
         setUpAgain()
         XCTAssertEqual(scan(2, iso: 3200, exposureTime: 0.02).last, .addLight)
         setUpAgain()
+        // The reported time can be slightly different from 1/100 s.
+        XCTAssertEqual(scan(2, iso: 4000, exposureTime: 0.0100001).last, .some(nil))
+        XCTAssertEqual(scan(2, iso: 5000, exposureTime: 0.0099999).last, .addLight)
+        setUpAgain()
         // Nothing is known about the light.
         XCTAssertEqual(scan(2, iso: nil).last, .some(nil))
     }

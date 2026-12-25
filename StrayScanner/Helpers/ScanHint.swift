@@ -43,8 +43,9 @@ struct ScanHintDetector {
     static let maxSpeed: Float = 0.8
     /// In degrees per second. Normal scanning stays below 50.
     static let maxTurnRate: Float = 60.0
-    /// ISO times exposure time in seconds. The camera of an iPhone 17 Pro exposes for 1/100 s, so this is ISO 5000. Lit rooms need at most 3200.
-    static let maxExposure: Double = 50.0
+    /// ISO times exposure time in seconds. The camera of an iPhone 17 Pro exposes for 1/100 s, and lit rooms need at most ISO 3200.
+    /// The reported ISO is rounded to steps such as 4000 and 5000. The limit is between these two, so that tiny differences in the time don't matter.
+    static let maxExposure: Double = 45.0
     /// In meters. The LiDAR sensor doesn't reach farther.
     static let maxDistance: Float = 5.0
 
