@@ -249,8 +249,8 @@ private struct ShareSheet: UIViewControllerRepresentable {
         guard let archives, context.coordinator.shown != archives.id else { return }
         context.coordinator.shown = archives.id
         // Not while SwiftUI is updating its views.
-        DispatchQueue.main.async {
-            guard host.view.window != nil else { return finished(archives, false) }
+        DispatchQueue.main.async { [weak host] in
+            guard let host, host.view.window != nil else { return finished(archives, false) }
             let sheet = UIActivityViewController(activityItems: archives.files, applicationActivities: nil)
             sheet.completionWithItemsHandler = { [weak host] _, sent, _, _ in
                 DispatchQueue.main.async {
