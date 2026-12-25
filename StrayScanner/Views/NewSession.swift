@@ -126,17 +126,32 @@ private struct RecordingView: View {
     }
 
     private var imageLabels: some View {
-        HStack {
-            if controller.depthOpacity > 0 {
-                DepthLegend()
-            }
-            Spacer()
-            if settings.gpsEnabled {
-                gpsStatus
+        ZStack {
+            // A hint takes the place of the other labels, so that it covers little of the image.
+            if let hint = controller.hint {
+                ScanHintLabel(hint: hint)
+                    .transition(.opacity)
+            } else {
+                HStack {
+                    if controller.depthOpacity > 0 {
+                        DepthLegend()
+                    }
+                    Spacer()
+                    if settings.gpsEnabled {
+                        gpsStatus
+                    }
+                }
+                .transition(.opacity)
             }
         }
         .frame(height: 28)
         .padding(.horizontal, 16)
+        .animation(.easeInOut(duration: 0.2), value: controller.hint)
+        .onChange(of: controller.hint) { _, hint in
+            if let hint = hint {
+                AccessibilityNotification.Announcement(hint.title).post()
+            }
+        }
     }
 
     /// Blends from only the camera image to only the depth map. Tapping a label goes all the way to its end.
@@ -207,6 +222,26 @@ private struct RecordingView: View {
     private func formatTime(_ interval: TimeInterval) -> String {
         let seconds = max(0, Int(interval))
         return String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+    }
+}
+
+private struct ScanHintLabel: View {
+    let hint: ScanHint
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: hint.symbol)
+                .accessibilityHidden(true)
+            Text(hint.title)
+        }
+        .font(.headline)
+        // The row has no room for larger text.
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .foregroundStyle(.black)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(.yellow, in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 
