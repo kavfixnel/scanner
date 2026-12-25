@@ -17,7 +17,7 @@ It is based on [Stray Scanner](https://github.com/strayrobots/scanner) by Stray 
 - Optionally take a high-resolution photo every 2 seconds while recording.
 - Optionally save your GPS location.
 - Get a short hint while recording when you move too fast, the room is too dark, or everything is too far away for the LiDAR.
-- Optionally lock exposure and white balance while recording, so that brightness and colors stay the same.
+- Optionally lock exposure and white balance while recording, so that brightness and colors change less. iOS still adjusts the brightness a little by itself.
 - Every recording includes a `metadata.json` with its settings, sizes and units.
 - See the size of a recording while it runs, and an estimate per minute before you start.
 

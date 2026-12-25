@@ -19,7 +19,10 @@ protocol LockableCamera: AnyObject {
 
 extension AVCaptureDevice: LockableCamera {}
 
-/// Keeps the brightness and colors of the camera image the same for a whole recording.
+/// Keeps the exposure time, ISO and white balance of the camera the same for a whole recording.
+///
+/// iOS still adjusts the brightness of the finished picture for a few seconds after a change from dark to bright, or back.
+/// Custom exposure and global tone mapping didn't change that on an iPhone 17 Pro with iOS 27.2.1.
 class ExposureLock {
     // Only set while locked.
     private var camera: LockableCamera?
