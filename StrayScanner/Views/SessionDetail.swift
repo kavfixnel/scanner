@@ -156,6 +156,7 @@ struct SessionDetailView: View {
                 HStack(spacing: 8) {
                     if share.progress != nil {
                         ProgressView()
+                            .controlSize(.regular)
                         Text("Preparing ZIP…")
                     } else {
                         Image(systemName: "square.and.arrow.up")

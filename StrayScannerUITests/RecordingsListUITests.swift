@@ -121,6 +121,8 @@ class RecordingsListUITests: XCTestCase {
         rows.element(boundBy: 1).tap()
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share 2'")).firstMatch)
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 60))
+        // The title of the share sheet.
+        XCTAssertTrue(app.descendants(matching: .any)["2 Documents"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.alerts["Export Failed"].exists)
     }
 

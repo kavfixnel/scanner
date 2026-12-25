@@ -221,7 +221,9 @@ struct SessionList: View {
             Button(action: shareRecordings) {
                 HStack(spacing: 8) {
                     if let progress = share.progress {
+                        // A large one would make the button higher.
                         ProgressView()
+                            .controlSize(.regular)
                             .tint(.white)
                         Text("Preparing \(progress.current) of \(progress.total)…")
                     } else {
