@@ -15,4 +15,4 @@ The datasets can be exported using the instructions found [here](/docs/export.md
 
 The data format is described in [this document](/docs/format.md).
 
-
+[Releasing](/docs/releasing.md) explains the version numbers and what to do before an upload.
