@@ -79,6 +79,7 @@ To read a version 1 recording like a version 2 one:
     }
   },
   "settings" : {
+    "exposure_locked" : false,
     "frames_per_second" : 30,
     "gps" : false,
     "photos" : true,
@@ -105,7 +106,7 @@ To read a version 1 recording like a version 2 one:
 | device | Apple's identifier of the model, and the iOS version. The name of the device is left out. |
 | started_at | Local time when the recording was started, with the time zone |
 | duration_seconds | Time from the first to the last saved frame |
-| settings | What was chosen on the recording screen. `gps` can be true without a `gps.csv`, when there was no fix or no location access. |
+| settings | What was chosen on the recording screen. `gps` can be true without a `gps.csv`, when there was no fix or no location access. `exposure_locked` is true if exposure and white balance were locked when the recording started. It is false if the camera did not allow it, and missing in recordings from before this setting was added. Even with the lock, iOS adjusts the brightness of the picture by itself, so the same surface can look slightly brighter or darker. |
 | video_size, depth_size | In pixels. The confidence maps are as large as the depth maps. |
 | frames | Number of saved frames, and how many are missing for the chosen frame rate because the camera or the app was too slow |
 | photos | Number of saved photos, and their size in pixels if there are any |

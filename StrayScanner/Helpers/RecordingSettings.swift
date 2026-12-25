@@ -14,6 +14,7 @@ class RecordingSettings: ObservableObject {
         static let resolution = "Resolution"
         static let photosEnabled = "PhotosEnabled"
         static let gpsEnabled = "GPSEnabled"
+        static let exposureLockEnabled = "ExposureLockEnabled"
     }
 
     @Published var resolution: VideoResolution {
@@ -35,16 +36,22 @@ class RecordingSettings: ObservableObject {
     @Published var gpsEnabled: Bool {
         didSet { defaults.set(gpsEnabled, forKey: Key.gpsEnabled) }
     }
+    /// Also locks white balance. Off by default, because rooms with both bright and dark parts lose detail with it.
+    @Published var exposureLockEnabled: Bool {
+        didSet { defaults.set(exposureLockEnabled, forKey: Key.exposureLockEnabled) }
+    }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let savedResolution = defaults.string(forKey: Key.resolution).flatMap { VideoResolution(rawValue: $0) }
         resolution = savedResolution.flatMap { VideoResolution.available.contains($0) ? $0 : nil } ?? .standard
         let fpsIndex = defaults.integer(forKey: Key.fps)
         fps = Self.frameRates.indices.contains(fpsIndex) ? Self.frameRates[fpsIndex] : Self.frameRates[0]
         photosEnabled = defaults.bool(forKey: Key.photosEnabled)
         gpsEnabled = defaults.bool(forKey: Key.gpsEnabled)
+        exposureLockEnabled = defaults.bool(forKey: Key.exposureLockEnabled)
         limitFps()
     }
 

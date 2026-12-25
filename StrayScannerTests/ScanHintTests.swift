@@ -39,7 +39,7 @@ class ScanHintTests: XCTestCase {
 
     /// Adds frames for this many seconds, in meters and degrees per second. Returns the hint after each frame.
     @discardableResult
-    private func scan(_ seconds: Double, speed: Float = 0.3, turnRate: Float = 20.0, iso: Int = 1600,
+    private func scan(_ seconds: Double, speed: Float = 0.3, turnRate: Float = 20.0, iso: Int? = 1600, exposureTime: Double = 0.01,
                       depth: CVPixelBuffer? = nil, movesTooFast: Bool = false) -> [ScanHint?] {
         return (0..<Int((seconds * fps).rounded())).map { _ in
             time += 1.0 / fps
@@ -48,13 +48,25 @@ class ScanHintTests: XCTestCase {
             var transform = simd_float4x4(simd_quatf(angle: angle * .pi / 180, axis: SIMD3(0, 1, 0)))
             transform.columns.3 = SIMD4(position, 1, 2, 1)
             let frame = Frame(timestamp: time, capturedImage: image, depthMap: depth,
-                cameraTransform: transform, exifData: exif(iso: iso, seconds: 0.01))
+                cameraTransform: transform, exifData: iso.map { exif(iso: $0, seconds: exposureTime) } ?? [:])
             return detector.add(frame, movesTooFast: movesTooFast)
         }
     }
 
     private func exif(iso: Int, seconds: Double) -> [String: Any] {
         return [kCGImagePropertyExifISOSpeedRatings as String: [iso], kCGImagePropertyExifExposureTime as String: seconds]
+    }
+
+    /// An evenly lit camera image. The light goes from 0 for black to 1 for white.
+    private func makeImage(light: Double) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 640, 480, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, &buffer)
+        let image = try XCTUnwrap(buffer)
+        CVPixelBufferLockBaseAddress(image, [])
+        defer { CVPixelBufferUnlockBaseAddress(image, []) }
+        let value = Int32((pow(light, 1 / 2.2) * 255).rounded())
+        memset(try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(image, 0)), value, CVPixelBufferGetBytesPerRowOfPlane(image, 0) * 480)
+        return image
     }
 
     /// The closure gets the position in the map, from 0 at the left to 1 at the right.
@@ -118,14 +130,73 @@ class ScanHintTests: XCTestCase {
     }
 
     func testDarknessDependsOnIsoAndExposureTime() {
-        XCTAssertFalse(ScanHintDetector.isDark(exif: exif(iso: 3200, seconds: 0.01)))
-        XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 6400, seconds: 0.01)))
-        XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 3200, seconds: 0.02)))
-        // The reported time can be slightly less than 1/100 s.
-        XCTAssertFalse(ScanHintDetector.isDark(exif: exif(iso: 4000, seconds: 0.0100001)))
-        XCTAssertTrue(ScanHintDetector.isDark(exif: exif(iso: 5000, seconds: 0.0099999)))
+        XCTAssertEqual(scan(2, iso: 3200, exposureTime: 0.01).last, .some(nil))
+        XCTAssertEqual(scan(2, iso: 6400, exposureTime: 0.01).last, .addLight)
+        setUpAgain()
+        XCTAssertEqual(scan(2, iso: 3200, exposureTime: 0.02).last, .addLight)
+        setUpAgain()
+        // The reported time can be slightly different from 1/100 s.
+        XCTAssertEqual(scan(2, iso: 4000, exposureTime: 0.0100001).last, .some(nil))
+        XCTAssertEqual(scan(2, iso: 5000, exposureTime: 0.0099999).last, .addLight)
+        setUpAgain()
         // Nothing is known about the light.
-        XCTAssertFalse(ScanHintDetector.isDark(exif: [:]))
+        XCTAssertEqual(scan(2, iso: nil).last, .some(nil))
+    }
+
+    func testDarkerPartOfTheRoomWithLockedExposure() throws {
+        setUpAgain(exposureLocked: true)
+        image = try makeImage(light: 0.2)
+        XCTAssertEqual(scan(2, iso: 1600).last, .some(nil))
+        // The camera would need ISO 3200 here, and then ISO 6400.
+        image = try makeImage(light: 0.1)
+        XCTAssertEqual(scan(2, iso: 1600).last, .some(nil))
+        image = try makeImage(light: 0.05)
+        XCTAssertEqual(scan(2, iso: 1600).last, .addLight)
+        image = try makeImage(light: 0.0)
+        XCTAssertEqual(scan(2, iso: 1600).last, .addLight)
+        image = try makeImage(light: 0.2)
+        XCTAssertEqual(scan(3, iso: 1600).last, .some(nil))
+    }
+
+    func testStartingInTheDarkWithLockedExposure() throws {
+        setUpAgain(exposureLocked: true)
+        image = try makeImage(light: 0.2)
+        XCTAssertEqual(scan(2, iso: 6400).last, .addLight)
+        image = try makeImage(light: 0.4)
+        XCTAssertEqual(scan(3, iso: 6400).last, .some(nil))
+    }
+
+    func testCameraStillAdjustingWhenItIsLocked() throws {
+        setUpAgain(exposureLocked: true)
+        // Much too bright at first. That must not count as the right brightness.
+        image = try makeImage(light: 0.9)
+        scan(0.5, iso: 3200)
+        image = try makeImage(light: 0.2)
+        XCTAssertTrue(scan(3, iso: 800).allSatisfy { $0 == nil })
+    }
+
+    func testLockedExposureIsRememberedAfterAPause() throws {
+        setUpAgain(exposureLocked: true)
+        image = try makeImage(light: 0.2)
+        scan(2, iso: 1600)
+        time += 5
+        image = try makeImage(light: 0.02)
+        XCTAssertEqual(scan(2, iso: 1600).last, .addLight)
+    }
+
+    func testImageDoesNotMatterWithoutTheLock() throws {
+        image = try makeImage(light: 0.2)
+        scan(2, iso: 1600)
+        // A black sofa in a lit room, for example.
+        image = try makeImage(light: 0.02)
+        XCTAssertTrue(scan(2, iso: 1600).allSatisfy { $0 == nil })
+    }
+
+    func testBrightnessOfAnImage() throws {
+        XCTAssertEqual(try XCTUnwrap(ScanHintDetector.brightness(of: makeImage(light: 0.5))), 0.5, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(ScanHintDetector.brightness(of: makeImage(light: 1))), 1, accuracy: 0.001)
+        XCTAssertGreaterThan(try XCTUnwrap(ScanHintDetector.brightness(of: makeImage(light: 0))), 0)
+        XCTAssertNil(ScanHintDetector.brightness(of: try makeDepthMap { _ in 1 }))
     }
 
     func testTooFar() throws {
@@ -164,8 +235,8 @@ class ScanHintTests: XCTestCase {
         }
     }
 
-    private func setUpAgain() {
-        detector = ScanHintDetector()
+    private func setUpAgain(exposureLocked: Bool = false) {
+        detector = ScanHintDetector(exposureLocked: exposureLocked)
         time += 100
     }
 }

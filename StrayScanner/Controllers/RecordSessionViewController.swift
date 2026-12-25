@@ -65,6 +65,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
     private let session = ARSession()
     private let motionManager = CMMotionManager()
     private let locationManager = CLLocationManager()
+    private let exposureLock = ExposureLock()
     private var latestLocation: CLLocation?
     private let metalView = MetalView()
     private var frameProcessor: FrameProcessor?
@@ -131,6 +132,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         updateGpsLabelTimer?.invalidate()
         updateSizeTimer?.invalidate()
         locationManager.stopUpdatingLocation()
+        exposureLock.unlock()
         frameProcessor?.stop()
         stopRawIMU()
         datasetEncoder = nil
@@ -290,17 +292,21 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         // The settings can't be changed in the middle of a recording.
         startedRecording = Date()
         photoCount = 0
+        if settings.exposureLockEnabled {
+            exposureLock.lock(ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera)
+        }
         let encoder = DatasetEncoder(videoSize: configuration.videoFormat.imageResolution, cameraFps: configuration.videoFormat.framesPerSecond, settings: .init(
             resolution: settings.resolution.rawValue,
             framesPerSecond: settings.fps,
             photos: settings.photosEnabled,
-            gps: settings.gpsEnabled))
+            gps: settings.gpsEnabled,
+            exposureLocked: exposureLock.isLocked))
         datasetEncoder = encoder
         // Updates can be sparse when standing still, so begin with the most recent fix.
         if let location = latestLocation, -location.timestamp.timeIntervalSinceNow < MaxLocationAge {
             encoder.add(location: location)
         }
-        frameProcessor?.startRecording(encoder: encoder, takesPhotos: settings.photosEnabled)
+        frameProcessor?.startRecording(encoder: encoder, takesPhotos: settings.photosEnabled, exposureLocked: exposureLock.isLocked)
         recordedBytes = 0
         updateSizeTimer?.invalidate()
         updateSizeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -323,6 +329,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
         hint = nil
         datasetEncoder = nil
         updateSizeTimer?.invalidate()
+        exposureLock.unlock()
         frameProcessor?.stop()
         stopRawIMU()
 

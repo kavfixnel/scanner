@@ -46,13 +46,13 @@ class FrameProcessor: NSObject, ARSessionDelegate {
         }
     }
 
-    func startRecording(encoder: DatasetEncoder, takesPhotos: Bool) {
+    func startRecording(encoder: DatasetEncoder, takesPhotos: Bool, exposureLocked: Bool) {
         queue.async {
             self.encoder = encoder
             self.takesPhotos = takesPhotos
             self.isTakingPhoto = false
             self.lastPhotoTimestamp = nil
-            self.hintDetector = ScanHintDetector()
+            self.hintDetector = ScanHintDetector(exposureLocked: exposureLocked)
         }
     }
 
