@@ -63,7 +63,7 @@ class RecordingsListUITests: XCTestCase {
         rows.element(boundBy: 0).tap()
         rows.element(boundBy: 1).tap()
         XCTAssertTrue(app.navigationBars["2 Selected"].waitForExistence(timeout: 15))
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete 2'")).firstMatch)
+        tap(app.buttons["Delete selected"])
         tap(app.alerts["Delete 2 recordings?"].buttons["Delete"])
         waitForRows(1)
         XCTAssertTrue(app.navigationBars["Recordings"].waitForExistence(timeout: 15))
@@ -110,6 +110,18 @@ class RecordingsListUITests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldName.count) + newName)
         alert.buttons[button].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 15), line: line)
+    }
+
+    func testShareSelected() {
+        launch(recordings: 3)
+        tap(app.buttons["Select"])
+        XCTAssertFalse(app.buttons["Share"].isEnabled)
+        XCTAssertFalse(app.buttons["Delete selected"].isEnabled)
+        rows.element(boundBy: 0).tap()
+        rows.element(boundBy: 1).tap()
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share 2'")).firstMatch)
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 60))
+        XCTAssertFalse(app.alerts["Export Failed"].exists)
     }
 
     func testShare() {

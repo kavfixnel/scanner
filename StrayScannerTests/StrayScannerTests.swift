@@ -361,3 +361,157 @@ class TemporaryFilesTests: XCTestCase {
         XCTAssertEqual(TemporaryFiles.leftovers(in: directory.appendingPathComponent("missing")), [])
     }
 }
+
+class RecordingArchivesTests: XCTestCase {
+    private var recordings: URL!
+    private var temporary: URL!
+
+    override func setUpWithError() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)", isDirectory: true)
+        recordings = directory.appendingPathComponent("recordings", isDirectory: true)
+        temporary = directory.appendingPathComponent("temporary", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: recordings.deletingLastPathComponent())
+    }
+
+    private func makeRecording(_ name: String) throws -> URL {
+        let folder = recordings.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("depth"), withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: folder.appendingPathComponent("rgb.mp4"))
+        try Data([1, 2, 3]).write(to: folder.appendingPathComponent("depth/000000.png"))
+        return folder
+    }
+
+    private func temporaryFiles() throws -> [String] {
+        return try FileManager.default.contentsOfDirectory(atPath: temporary.path)
+    }
+
+    private func assertFails(_ recordings: [URL], freeSpace: Int64? = nil, line: UInt = #line, check: (Error) -> Void) async throws {
+        do {
+            _ = try await RecordingArchives.create(for: recordings, in: temporary, freeSpace: freeSpace)
+            XCTFail("There is no error", line: line)
+        } catch {
+            check(error)
+        }
+        XCTAssertEqual(try temporaryFiles(), [], line: line)
+    }
+
+    func testOneCompleteFilePerRecording() async throws {
+        let folders = try ["bbbbbbbbbb", "aaaaaaaaaa"].map(makeRecording)
+        var steps: [Int] = []
+        let archives = try await RecordingArchives.create(for: folders, in: temporary, freeSpace: nil) { steps.append($0) }
+
+        XCTAssertEqual(steps, [1, 2])
+        XCTAssertEqual(archives.files.map(\.lastPathComponent), ["bbbbbbbbbb.zip", "aaaaaaaaaa.zip"])
+        for (file, folder) in zip(archives.files, folders) {
+            let data = try Data(contentsOf: file)
+            XCTAssertEqual(data.prefix(2), Data("PK".utf8))
+            for path in ["rgb.mp4", "depth/000000.png"] {
+                XCTAssertNotNil(data.range(of: Data("\(folder.lastPathComponent)/\(path)".utf8)), path)
+            }
+        }
+
+        // The app finds them at the next start if it is closed now.
+        XCTAssertEqual(TemporaryFiles.leftovers(in: temporary).map(\.lastPathComponent), [archives.folder.lastPathComponent])
+        archives.remove()
+        XCTAssertEqual(try temporaryFiles(), [])
+        for folder in folders {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("rgb.mp4").path))
+        }
+    }
+
+    func testSharesOfTheSameRecordingAreSeparate() async throws {
+        let folder = try makeRecording("aaaaaaaaaa")
+        let first = try await RecordingArchives.create(for: [folder], in: temporary, freeSpace: nil)
+        let second = try await RecordingArchives.create(for: [folder], in: temporary, freeSpace: nil)
+        first.remove()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.files[0].path))
+    }
+
+    func testNotEnoughSpace() async throws {
+        let folders = try ["aaaaaaaaaa", "bbbbbbbbbb"].map(makeRecording)
+        // Both recordings have 26 bytes together.
+        try await assertFails(folders, freeSpace: 50_000_025) { XCTAssertTrue($0 is RecordingArchives.NotEnoughSpace, "\($0)") }
+        let archives = try await RecordingArchives.create(for: folders, in: temporary, freeSpace: 50_000_026)
+        XCTAssertEqual(archives.files.count, 2)
+    }
+
+    func testErrorLeavesNothingBehind() async throws {
+        let folder = try makeRecording("aaaaaaaaaa")
+        try await assertFails([folder, recordings.appendingPathComponent("missing")]) { _ in }
+    }
+
+    func testCancelLeavesNothingBehind() async throws {
+        let folders = try ["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"].map(makeRecording)
+        var steps: [Int] = []
+        let task = Task { [temporary] in
+            _ = try await RecordingArchives.create(for: folders, in: temporary!, freeSpace: nil) { step in
+                steps.append(step)
+                if step == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        let result = await task.result
+        XCTAssertThrowsError(try result.get())
+        XCTAssertEqual(steps, [1, 2])
+        XCTAssertEqual(try temporaryFiles(), [])
+    }
+
+    @MainActor
+    private func waitUntil(_ condition: () throws -> Bool, line: UInt = #line) async rethrows {
+        for _ in 0..<1000 {
+            if try condition() { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("It took too long", line: line)
+    }
+
+    @MainActor
+    func testShare() async throws {
+        let share = RecordingShare()
+        share.start([], in: temporary, freeSpace: nil)
+        XCTAssertNil(share.progress)
+
+        share.start(try ["aaaaaaaaaa", "bbbbbbbbbb"].map(makeRecording), in: temporary, freeSpace: nil)
+        XCTAssertEqual(share.progress, .init(current: 1, total: 2))
+        await waitUntil { share.archives != nil }
+        XCTAssertNil(share.progress)
+        XCTAssertNil(share.error)
+        let archives = try XCTUnwrap(share.archives)
+        XCTAssertEqual(archives.files.count, 2)
+
+        // iOS can still be sending the files when the share sheet closes.
+        share.closeSheet()
+        XCTAssertNil(share.archives)
+        XCTAssertEqual(try temporaryFiles(), [archives.folder.lastPathComponent])
+        share.finish(archives)
+        XCTAssertEqual(try temporaryFiles(), [])
+    }
+
+    @MainActor
+    func testShareAgainAfterCancel() async throws {
+        let share = RecordingShare()
+        let folders = try ["aaaaaaaaaa", "bbbbbbbbbb"].map(makeRecording)
+        share.start(folders, in: temporary, freeSpace: nil)
+        share.cancel()
+        XCTAssertNil(share.progress)
+
+        share.start([folders[1]], in: temporary, freeSpace: nil)
+        await waitUntil { share.archives != nil }
+        XCTAssertEqual(share.archives?.files.map(\.lastPathComponent), ["bbbbbbbbbb.zip"])
+        XCTAssertNil(share.error)
+        // The files of the cancelled share go away.
+        try await waitUntil { try temporaryFiles() == [share.archives?.folder.lastPathComponent] }
+    }
+
+    @MainActor
+    func testShareShowsErrors() async throws {
+        let share = RecordingShare()
+        share.start([try makeRecording("aaaaaaaaaa")], in: temporary, freeSpace: 0)
+        await waitUntil { share.error != nil }
+        XCTAssertNil(share.progress)
+        XCTAssertNil(share.archives)
+    }
+}

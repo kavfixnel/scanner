@@ -37,50 +37,158 @@ enum TemporaryFiles {
     }
 }
 
-/// Utility class for creating shareable archives from recording datasets
-class ShareUtility {
-    
-    /// Creates a shareable ZIP archive from a recording's dataset
-    /// - Parameter recording: The recording to create a ZIP archive for
-    /// - Returns: URL of the created ZIP file
-    static func createShareableArchive(for recording: Recording) async throws -> URL {
-        guard let sourceDirectory = recording.directoryPath() else {
-            throw NSError(domain: "ShareError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unable to get recording directory path"])
+/// ZIP files of recordings, made for sharing. Each share has a folder of its own, so it never touches the files of another one that is still being sent.
+struct RecordingArchives: Identifiable {
+    let id: UUID
+    let folder: URL
+    /// One per recording, in the same order.
+    let files: [URL]
+
+    func remove() {
+        TemporaryFiles.remove([folder])
+    }
+
+    /// Makes one ZIP file after the other. Leaves nothing behind if one fails or the task is cancelled.
+    /// - Parameters:
+    ///   - recordings: The folders of the recordings.
+    ///   - freeSpace: In bytes, or nil if unknown.
+    ///   - progress: Called before each ZIP file, with 1 for the first.
+    static func create(for recordings: [URL], in directory: URL = FileManager.default.temporaryDirectory,
+                       freeSpace: Int64? = availableSpace(), progress: @MainActor (Int) -> Void = { _ in }) async throws -> RecordingArchives {
+        let id = UUID()
+        // TemporaryFiles.leftovers finds this name if the app is closed before the files are removed.
+        let folder = directory.appendingPathComponent(id.uuidString, isDirectory: true)
+        try await inBackground {
+            try checkSpace(for: recordings, freeSpace: freeSpace)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
-        
-        let tempDirectory = FileManager.default.temporaryDirectory
-        let archiveURL = tempDirectory.appendingPathComponent(sourceDirectory.lastPathComponent + ".zip")
-        
-        // Remove existing archive if it exists
-        try? FileManager.default.removeItem(at: archiveURL)
-        
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    try createZipArchive(sourceDirectory: sourceDirectory, destinationURL: archiveURL)
-                    continuation.resume(returning: archiveURL)
-                } catch {
-                    continuation.resume(throwing: error)
+        do {
+            var files: [URL] = []
+            for recording in recordings {
+                try Task.checkCancellation()
+                await progress(files.count + 1)
+                let file = folder.appendingPathComponent(recording.lastPathComponent + ".zip")
+                try await zip(recording, to: file)
+                files.append(file)
+            }
+            try Task.checkCancellation()
+            return RecordingArchives(id: id, folder: folder, files: files)
+        } catch {
+            TemporaryFiles.remove([folder])
+            throw error
+        }
+    }
+
+    static func availableSpace() -> Int64? {
+        let values = try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+
+    struct NotEnoughSpace: LocalizedError {
+        let needed: Int64
+        let free: Int64
+
+        var errorDescription: String? {
+            return "Sharing needs about \(needed.fileSizeText) of free storage for the ZIP files, but only \(free.fileSizeText) is free."
+        }
+    }
+
+    /// Videos and images hardly get smaller in a ZIP file, so it needs as much space as the recording. Leaves a little for the iPhone.
+    private static func checkSpace(for recordings: [URL], freeSpace: Int64?) throws {
+        guard let freeSpace else { return }
+        let needed = recordings.compactMap { RecordingSizes.measure($0) }.reduce(0, +)
+        if needed + 50_000_000 > freeSpace {
+            throw NotEnoughSpace(needed: needed + 50_000_000, free: freeSpace)
+        }
+    }
+
+    private static func zip(_ recording: URL, to file: URL) async throws {
+        let coordinator = NSFileCoordinator()
+        try await withTaskCancellationHandler {
+            try await inBackground {
+                var coordinatorError: NSError?
+                var copyError: Error?
+                coordinator.coordinate(readingItemAt: recording, options: [.forUploading], error: &coordinatorError) { zipURL in
+                    do {
+                        try FileManager.default.copyItem(at: zipURL, to: file)
+                    } catch {
+                        copyError = error
+                    }
                 }
+                if let error = coordinatorError ?? copyError {
+                    throw error
+                }
+            }
+        } onCancel: {
+            coordinator.cancel()
+        }
+    }
+
+    private static func inBackground(_ work: @escaping () throws -> Void) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result(catching: work))
             }
         }
     }
-    
-    private static func createZipArchive(sourceDirectory: URL, destinationURL: URL) throws {
-        let coordinator = NSFileCoordinator()
-        var coordinatorError: NSError?
-        var copyError: Error?
+}
 
-        coordinator.coordinate(readingItemAt: sourceDirectory, options: [.forUploading], error: &coordinatorError) { zipURL in
+/// Prepares the ZIP files for the share sheet.
+@MainActor
+final class RecordingShare: ObservableObject {
+    struct Progress: Equatable {
+        var current: Int
+        var total: Int
+    }
+
+    /// Set while the ZIP files are made.
+    @Published private(set) var progress: Progress?
+    /// Set once they are ready for the share sheet.
+    @Published private(set) var archives: RecordingArchives?
+    @Published var error: String?
+
+    private var task: Task<Void, Never>?
+
+    /// - Parameter recordings: The folders of the recordings.
+    func start(_ recordings: [URL], in directory: URL = FileManager.default.temporaryDirectory,
+               freeSpace: Int64? = RecordingArchives.availableSpace()) {
+        guard progress == nil, archives == nil, !recordings.isEmpty else { return }
+        progress = Progress(current: 1, total: recordings.count)
+        task = Task {
             do {
-                try FileManager.default.copyItem(at: zipURL, to: destinationURL)
+                let archives = try await RecordingArchives.create(for: recordings, in: directory, freeSpace: freeSpace) { current in
+                    // After a cancel, this could already belong to the next share.
+                    if !Task.isCancelled {
+                        self.progress?.current = current
+                    }
+                }
+                guard !Task.isCancelled else { return archives.remove() }
+                self.archives = archives
+                progress = nil
             } catch {
-                copyError = error
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+                progress = nil
             }
         }
+    }
 
-        if let error = coordinatorError ?? copyError {
-            throw error
+    /// Takes effect at once. The files are removed in the background.
+    func cancel() {
+        task?.cancel()
+        progress = nil
+    }
+
+    /// Closes the share sheet. The files stay, because iOS can still be sending them.
+    func closeSheet() {
+        archives = nil
+    }
+
+    /// Call this when iOS is done with the files.
+    func finish(_ archives: RecordingArchives) {
+        archives.remove()
+        if self.archives?.id == archives.id {
+            self.archives = nil
         }
     }
 }

@@ -12,15 +12,12 @@ import MapKit
 struct SessionDetailView: View {
     @ObservedObject var recording: Recording
     @Environment(\.dismiss) private var dismiss
-    @State private var showingShareSheet = false
+    @StateObject private var share = RecordingShare()
     @State private var showingDeleteAlert = false
     @State private var showingRenameAlert = false
     @State private var newName = ""
-    @State private var tempPackageURL: URL?
-    @State private var isCreatingPackage = false
     @StateObject private var playback = VideoPlayback()
     @State private var details: RecordingDetails?
-    @State private var shareError: String?
 
     var body: some View {
         ScrollView {
@@ -53,19 +50,11 @@ struct SessionDetailView: View {
                 details = await RecordingDetails.load(from: directory)
             }
         }
-        .onDisappear { playback.pause() }
-        .sheet(isPresented: $showingShareSheet) {
-            if let packageURL = tempPackageURL {
-                ShareSheet(activityItems: [packageURL]) { activityType, completed, returnedItems, activityError in
-                    DispatchQueue.main.async {
-                        // Clean up temporary package after sharing
-                        try? FileManager.default.removeItem(at: packageURL)
-                        tempPackageURL = nil
-                        showingShareSheet = false
-                    }
-                }
-            }
+        .onDisappear {
+            playback.pause()
+            share.cancel()
         }
+        .shareSheet(for: share)
         .alert("Rename recording", isPresented: $showingRenameAlert) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -77,14 +66,6 @@ struct SessionDetailView: View {
         } message: {
             let frees = details?.size.map { "This frees \($0.fileSizeText). " } ?? ""
             Text(frees + "The video and all its scan data are removed from this iPhone.")
-        }
-        .alert("Export Failed", isPresented: Binding(
-            get: { shareError != nil },
-            set: { if !$0 { shareError = nil } }
-        )) {
-            Button("OK", role: .cancel) { shareError = nil }
-        } message: {
-            Text(shareError ?? "")
         }
     }
 
@@ -173,7 +154,7 @@ struct SessionDetailView: View {
         HStack(spacing: 12) {
             Button(action: shareItem) {
                 HStack(spacing: 8) {
-                    if isCreatingPackage {
+                    if share.progress != nil {
                         ProgressView()
                         Text("Preparing ZIP…")
                     } else {
@@ -187,7 +168,7 @@ struct SessionDetailView: View {
             .glassButtonStyle(prominent: true)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .disabled(isCreatingPackage)
+            .disabled(share.progress != nil)
 
             Button(action: { showingDeleteAlert = true }) {
                 Image(systemName: "trash")
@@ -210,23 +191,39 @@ struct SessionDetailView: View {
     }
     
     func shareItem() {
-        isCreatingPackage = true
-        
-        Task {
-            do {
-                let packageURL = try await ShareUtility.createShareableArchive(for: recording)
-                await MainActor.run {
-                    tempPackageURL = packageURL
-                    isCreatingPackage = false
-                    showingShareSheet = true
-                }
-            } catch {
-                await MainActor.run {
-                    isCreatingPackage = false
-                    shareError = error.localizedDescription
+        if let folder = recording.directoryPath() {
+            share.start([folder])
+        }
+    }
+}
+
+extension View {
+    /// Shows the share sheet once the ZIP files are ready, or an alert if they can't be made.
+    /// - Parameter completed: Called after the user has sent them.
+    func shareSheet(for share: RecordingShare, completed: @escaping () -> Void = {}) -> some View {
+        modifier(RecordingShareSheet(share: share, completed: completed))
+    }
+}
+
+private struct RecordingShareSheet: ViewModifier {
+    @ObservedObject var share: RecordingShare
+    let completed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding(get: { share.archives }, set: { if $0 == nil { share.closeSheet() } })) { archives in
+                ShareSheet(activityItems: archives.files) { _, sent, _, _ in
+                    DispatchQueue.main.async {
+                        share.finish(archives)
+                        if sent { completed() }
+                    }
                 }
             }
-        }
+            .alert("Export Failed", isPresented: Binding(get: { share.error != nil }, set: { if !$0 { share.error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(share.error ?? "")
+            }
     }
 }
 
