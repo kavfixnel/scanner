@@ -58,6 +58,10 @@ struct ScanHintDetector {
     // After a longer time without frames, for example because of a phone call, everything starts anew.
     private static let maxGap: TimeInterval = 0.5
 
+    /// With locked exposure, the camera doesn't react to the light anymore, so the hint for more light looks at the image instead.
+    let exposureLocked: Bool
+    // The exposure that the camera chose, and how bright the image was with it.
+    private var lockedExposure: (exposure: Double, brightness: Double)?
     private(set) var hint: ScanHint?
     private var poses: [(time: TimeInterval, transform: simd_float4x4)] = []
     private var lastCheck: TimeInterval?
@@ -67,16 +71,23 @@ struct ScanHintDetector {
     private var problems: Set<ScanHint> = []
     private var changes: [ScanHint: TimeInterval] = [:]
 
+    init(exposureLocked: Bool = false) {
+        self.exposureLocked = exposureLocked
+    }
+
     /// Returns the hint to show after this frame. `movesTooFast` is true when the tracking reports it.
     mutating func add(_ frame: CapturedFrame, movesTooFast: Bool = false) -> ScanHint? {
         let time = frame.timestamp
         if let last = poses.last, time - last.time > Self.maxGap || time < last.time {
-            self = ScanHintDetector()
+            let lockedExposure = self.lockedExposure
+            self = ScanHintDetector(exposureLocked: exposureLocked)
+            // The camera is still locked in the same way.
+            self.lockedExposure = lockedExposure
         }
         let isFast = isMovingFast(time, frame.cameraTransform) || movesTooFast
         if lastCheck.map({ time - $0 >= Self.checkInterval }) ?? true {
             lastCheck = time
-            isDark = Self.isDark(exif: frame.exifData)
+            isDark = neededExposure(for: frame) >= Self.maxExposure
             isFar = frame.depthMap.map(Self.isFar) ?? false
         }
         update(.slowDown, isFast, time)
@@ -122,10 +133,49 @@ struct ScanHintDetector {
         return distance / seconds > Self.maxSpeed || degrees / seconds > Self.maxTurnRate
     }
 
-    static func isDark(exif: [String: Any]) -> Bool {
+    /// The exposure that the camera would choose for this frame, or 0 if nothing is known about the light.
+    private mutating func neededExposure(for frame: CapturedFrame) -> Double {
+        guard let exposure = Self.exposure(exif: frame.exifData) else { return 0 }
+        guard exposureLocked, let brightness = Self.brightness(of: frame.capturedImage) else { return exposure }
+        guard let locked = lockedExposure, abs(exposure - locked.exposure) <= 0.01 * locked.exposure else {
+            // The camera chose this exposure just now, for example because it was still adjusting when the recording started.
+            lockedExposure = (exposure, brightness)
+            return exposure
+        }
+        // Half as much light needs twice the exposure.
+        return exposure * locked.brightness / brightness
+    }
+
+    /// ISO times exposure time in seconds.
+    private static func exposure(exif: [String: Any]) -> Double? {
         guard let iso = (exif[kCGImagePropertyExifISOSpeedRatings as String] as? [NSNumber])?.first?.doubleValue,
-              let seconds = (exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue else { return false }
-        return iso * seconds >= maxExposure
+              let seconds = (exif[kCGImagePropertyExifExposureTime as String] as? NSNumber)?.doubleValue else { return nil }
+        return iso * seconds
+    }
+
+    // Images store brightness with a gamma curve. This is the amount of light for each stored value.
+    private static let light = (0...255).map { pow(Double($0) / 255, 2.2) }
+
+    /// The average amount of light in a camera image, from just above 0 for black to 1 for white. Nil for other image formats.
+    static func brightness(of image: CVPixelBuffer) -> Double? {
+        guard CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+              CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) else { return nil }
+        let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+        // A small part of the pixels is enough.
+        let step = 16
+        var count = 0
+        var sum = 0.0
+        for y in stride(from: 0, to: CVPixelBufferGetHeight(image), by: step) {
+            let row = (base + y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
+            for x in stride(from: 0, to: CVPixelBufferGetWidth(image), by: step) {
+                count += 1
+                sum += light[Int(row[x])]
+            }
+        }
+        // Never 0, because the light is divided by it.
+        return max(sum / Double(count), 0.0001)
     }
 
     /// True if more than half of the depth map is out of reach.

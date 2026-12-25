@@ -21,6 +21,7 @@ GitHub runs all tests on every pull request, see [tests.yml](../.github/workflow
 |---|---|
 | `StrayScannerTests/RecordingTests.swift` | Makes complete recordings from made-up camera data, and checks every saved file |
 | `StrayScannerTests/StrayScannerTests.swift` | Single parts, such as frame timing, metadata, names, the recording details, the ZIP files for sharing and the cleanup of temporary files. Also measures how fast depth images are saved. |
+| `StrayScannerTests/ExposureLockTests.swift` | Locks exposure and white balance of a made-up camera, and checks the setting |
 | `StrayScannerUITests` | Taps through the recordings list: deleting, renaming and sharing. Also opens the About page |
 
 To record made-up frames, use the `CapturedFrame` protocol. For UI tests, the app makes its own recordings when it is started with `-sampleRecordings 3`, which only works in debug builds in the simulator.
