@@ -17,7 +17,7 @@ final class VideoPlayback: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var showsControls = true
 
-    private var isLoaded = false
+    private var loaded: URL?
     private var isSeeking = false
     private var resumesAfterSeeking = false
     private var hideControls: Task<Void, Never>?
@@ -43,23 +43,27 @@ final class VideoPlayback: ObservableObject {
         }
     }
 
-    /// The video is stored in landscape, as the camera sensor delivers it. This turns it upright for playback, without changing the file.
-    func load(_ url: URL) async {
-        guard !isLoaded else { return }
-        isLoaded = true
+    /// Goes on at the same place if the files of the recording have moved.
+    /// - Parameter files: The ZIP file or the folder of the recording.
+    func load(_ files: URL) async {
+        guard loaded != files else { return }
+        let isFirst = loaded == nil
+        loaded = files
         do {
-            let asset = AVURLAsset(url: url)
+            let asset = try await RecordingFiles.video(in: files)
             guard let source = try await asset.loadTracks(withMediaType: .video).first else { return }
             let (size, timeRange) = try await source.load(.naturalSize, .timeRange)
-            let composition = AVMutableComposition()
-            guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
-            try track.insertTimeRange(timeRange, of: source, at: .zero)
-            track.preferredTransform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0)
+            guard loaded == files else { return }
+            let (position, wasPlaying) = (time, isPlaying)
             aspectRatio = size.height / size.width
             duration = timeRange.duration.seconds
-            player.replaceCurrentItem(with: AVPlayerItem(asset: composition))
+            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+            if !isFirst {
+                seek(to: position)
+                if wasPlaying { player.play() }
+            }
         } catch let error {
-            isLoaded = false
+            if loaded == files { loaded = nil }
             print("Could not load video. \(error.localizedDescription)")
         }
     }
@@ -201,8 +205,27 @@ private struct PlayerLayerView: UIViewRepresentable {
 
     func updateUIView(_ view: PlayerView, context: Context) {}
 
+    /// The video is stored in landscape, as the camera sensor delivers it. This shows it upright.
     final class PlayerView: UIView {
-        override class var layerClass: AnyClass { return AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { return layer as! AVPlayerLayer }
+        let playerLayer = AVPlayerLayer()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            playerLayer.setAffineTransform(CGAffineTransform(rotationAngle: .pi / 2))
+            layer.addSublayer(playerLayer)
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("Not used")
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.bounds = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.width)
+            playerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            CATransaction.commit()
+        }
     }
 }

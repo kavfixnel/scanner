@@ -112,6 +112,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        RecordingPacker.shared.isPaused = true
         updateGpsLabel()
         // The camera takes a while to start, so don't wait for the end of the opening animation.
         startSession()
@@ -141,6 +142,12 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         session.pause()
+        RecordingPacker.shared.isPaused = false
+        packRecordings()
+    }
+
+    private func packRecordings() {
+        (UIApplication.shared.delegate as? AppDelegate)?.appDaemon?.packRecordings()
     }
 
     private func observeSettings() {
@@ -347,6 +354,7 @@ class RecordSessionViewController : UIViewController, ObservableObject, CLLocati
                 if !encoder.deleteIfEmpty() {
                     // Also list a recording with an error, because the rest of its files can still be useful.
                     self.saveRecording(started, duration, encoder)
+                    self.packRecordings()
                     if encoder.status != .allGood {
                         self.showError()
                     }

@@ -22,6 +22,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         appDaemon?.nameOldRecordings()
         appDaemon?.recoverRecordings()
         TemporaryFiles.removeLeftovers()
+        appDaemon?.removePackedFolders()
         return true
     }
 

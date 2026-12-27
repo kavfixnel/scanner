@@ -13,15 +13,29 @@ import CoreData
 @objc(Recording)
 public class Recording: NSManagedObject {
 
-    /// Changes the name shown in the app. The files keep theirs. Does nothing if the new name is empty.
+    /// Changes the name shown in the app, and the one of the ZIP file. Does nothing if the new name is empty.
     func rename(to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != name else { return }
         name = trimmed
+        renameZip()
         do {
             try managedObjectContext?.save()
         } catch let error as NSError {
             print("Could not rename recording. \(error), \(error.userInfo)")
+        }
+    }
+
+    private func renameZip() {
+        guard let zip = filesURL(), let folder = folderName, RecordingFiles.isZip(zip),
+              FileManager.default.fileExists(atPath: zip.path) else { return }
+        let target = RecordingLibrary.zipURL(for: displayName, current: zip)
+        guard target.path != zip.path else { return }
+        do {
+            try FileManager.default.moveItem(at: zip, to: target)
+            setZip(target, folder: folder)
+        } catch let error {
+            print("Could not rename the ZIP file. \(error.localizedDescription)")
         }
     }
 
@@ -39,17 +53,9 @@ public class Recording: NSManagedObject {
         }
     }
 
-    /// A long recording has thousands of files, so the folder is moved away at once and then deleted in the background.
     func deleteFiles(time: BackgroundTime = .app) {
-        guard let directory = directoryPath(), FileManager.default.fileExists(atPath: directory.path) else { return }
-        Task { await RecordingSizes.shared.forget(directory) }
-        let trash = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        do {
-            try FileManager.default.moveItem(at: directory, to: trash)
-            TemporaryFiles.removeInBackground([trash], time: time)
-        } catch {
-            TemporaryFiles.remove([directory])
-        }
+        guard let files = filesURL(), FileManager.default.fileExists(atPath: files.path) else { return }
+        TemporaryFiles.discard(files, time: time)
     }
 }
 

@@ -24,26 +24,25 @@ extension Recording {
     @NSManaged public var rgbFilePath: String?
     @NSManaged public var depthFilePath: String?
 
-    func directoryPath() -> URL? {
-        if let path = self.rgbFilePath {
-            let rgb = URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-            return rgb.deletingLastPathComponent()
+    /// The ZIP file with the recording, or its folder if it isn't packed yet.
+    /// `rgbFilePath` is "71de12f9ab/rgb.mp4" for a folder, and "Scan 1.zip/71de12f9ab/rgb.mp4" for a ZIP file.
+    func filesURL() -> URL? {
+        guard let path = rgbFilePath, let first = path.split(separator: "/").first else { return nil }
+        let documents = RecordingLibrary.documents
+        if first.lowercased().hasSuffix(".zip") {
+            return documents.appendingPathComponent(String(first), isDirectory: false)
         }
-        return Optional.none
-    }
-    
-    func absoluteRgbPath() -> URL? {
-        if let path = self.rgbFilePath {
-            return URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-        }
-        return Optional.none
+        return URL(fileURLWithPath: path, relativeTo: documents).deletingLastPathComponent().absoluteURL
     }
 
-    func absoluteDepthPath() -> URL? {
-        if let path = self.depthFilePath {
-            return URL(fileURLWithPath: path, relativeTo: pathsRelativeTo())
-        }
-        return Optional.none
+    /// The name that the folder has, or had before it was packed. It stays the same, also inside the ZIP file.
+    var folderName: String? {
+        return rgbFilePath.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent }
+    }
+
+    func setZip(_ zip: URL, folder: String) {
+        rgbFilePath = "\(zip.lastPathComponent)/\(folder)/rgb.mp4"
+        depthFilePath = "\(zip.lastPathComponent)/\(folder)/depth/"
     }
 
     var displayName: String {
@@ -54,10 +53,6 @@ extension Recording {
     func durationText(abbreviated: Bool = false) -> String {
         let seconds = Duration.seconds(Int(duration.rounded()))
         return seconds.formatted(.units(allowed: [.hours, .minutes, .seconds], width: abbreviated ? .abbreviated : .wide))
-    }
-
-    private func pathsRelativeTo() -> URL {
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
     }
 }
 
