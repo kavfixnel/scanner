@@ -71,7 +71,9 @@
 		38FB730F2572A9FA007D9CB0 /* RecordSessionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38FB730E2572A9FA007D9CB0 /* RecordSessionViewController.swift */; };
 		38FB73162572AF63007D9CB0 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 38FB73152572AF63007D9CB0 /* Shaders.metal */; };
 		709259192E0B79AB00A7B62E /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
+		21F0000000000000000000A1 /* RecordingZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F0000000000000000000A3 /* RecordingZip.swift */; };
 		70CF35492E17803700276207 /* ShareUtility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709259182E0B79AB00A7B62E /* ShareUtility.swift */; };
+		21F0000000000000000000A2 /* RecordingZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F0000000000000000000A3 /* RecordingZip.swift */; };
 		70D124A12E1800000027BEEF /* VideoResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A12E1800000027BEEF /* VideoResolution.swift */; };
 		70D125A12E1800000027BEEF /* VideoResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A12E1800000027BEEF /* VideoResolution.swift */; };
 		70D124A22E1800000027BEEF /* RecordingSizeEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D123A22E1800000027BEEF /* RecordingSizeEstimate.swift */; };
@@ -102,6 +104,7 @@
 		5A7E570000000000000000CA /* SampleRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000002 /* SampleRecordings.swift */; };
 		5A7E57000000000000000067 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000000003 /* RecordingTests.swift */; };
 		5A7E57000000000000009067 /* ScanHintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E57000000000000009003 /* ScanHintTests.swift */; };
+		21F0000000000000000000B1 /* RecordingZipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F0000000000000000000B2 /* RecordingZipTests.swift */; };
 		E1105C000000000000000003 /* ExposureLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000001 /* ExposureLock.swift */; };
 		E1105C000000000000000004 /* ExposureLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000001 /* ExposureLock.swift */; };
 		E1105C000000000000000005 /* ExposureLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1105C000000000000000002 /* ExposureLockTests.swift */; };
@@ -169,6 +172,7 @@
 		38FB731F2573EABB007D9CB0 /* ShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ShaderTypes.h; sourceTree = "<group>"; };
 		38FB73242573ECE2007D9CB0 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BridgeHeader.h; path = StrayScanner/BridgeHeader.h; sourceTree = "<group>"; };
 		709259182E0B79AB00A7B62E /* ShareUtility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareUtility.swift; sourceTree = "<group>"; };
+		21F0000000000000000000A3 /* RecordingZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingZip.swift; sourceTree = "<group>"; };
 		AC52749A3B5AED09C9753120 /* Pods-StrayScanner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-StrayScanner.debug.xcconfig"; path = "Target Support Files/Pods-StrayScanner/Pods-StrayScanner.debug.xcconfig"; sourceTree = "<group>"; };
 		DBC054EDDA47FB8A717AA671 /* Pods_StrayScanner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_StrayScanner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		70D123A12E1800000027BEEF /* VideoResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoResolution.swift; sourceTree = "<group>"; };
@@ -187,6 +191,7 @@
 		5A7E57000000000000000002 /* SampleRecordings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleRecordings.swift; sourceTree = "<group>"; };
 		5A7E57000000000000000003 /* RecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingTests.swift; sourceTree = "<group>"; };
 		5A7E57000000000000009003 /* ScanHintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanHintTests.swift; sourceTree = "<group>"; };
+		21F0000000000000000000B2 /* RecordingZipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingZipTests.swift; sourceTree = "<group>"; };
 		E1105C000000000000000001 /* ExposureLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureLock.swift; sourceTree = "<group>"; };
 		E1105C000000000000000002 /* ExposureLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExposureLockTests.swift; sourceTree = "<group>"; };
 		5A7E57000000000000000004 /* RecordingsListUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsListUITests.swift; sourceTree = "<group>"; };
@@ -327,6 +332,7 @@
 			isa = PBXGroup;
 			children = (
 				709259182E0B79AB00A7B62E /* ShareUtility.swift */,
+				21F0000000000000000000A3 /* RecordingZip.swift */,
 				5A7E57000000000000000001 /* CapturedFrame.swift */,
 				5A7E57000000000000009001 /* ScanHint.swift */,
 				E1105C000000000000000001 /* ExposureLock.swift */,
@@ -370,6 +376,7 @@
 			children = (
 				5A7E57000000000000000003 /* RecordingTests.swift */,
 				5A7E57000000000000009003 /* ScanHintTests.swift */,
+				21F0000000000000000000B2 /* RecordingZipTests.swift */,
 				E1105C000000000000000002 /* ExposureLockTests.swift */,
 				387B578025EA5BB900132903 /* StrayScannerTests.swift */,
 				387B578225EA5BB900132903 /* Info.plist */,
@@ -648,6 +655,7 @@
 				386E277825991163007D023B /* RecordButton.swift in Sources */,
 				385999BF25616F2B00F3F681 /* SceneDelegate.swift in Sources */,
 				709259192E0B79AB00A7B62E /* ShareUtility.swift in Sources */,
+				21F0000000000000000000A1 /* RecordingZip.swift in Sources */,
 				38694C8026D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
 				70D1234B2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				70D1235B2E1800000027BEEF /* LocationEncoder.swift in Sources */,
@@ -696,6 +704,7 @@
 				3807421027BBD07D003194C1 /* PngEncoder.mm in Sources */,
 				3863FE6C25FCBB0E00C1DA4F /* SceneDelegate.swift in Sources */,
 				70CF35492E17803700276207 /* ShareUtility.swift in Sources */,
+				21F0000000000000000000A2 /* RecordingZip.swift in Sources */,
 				38694C8126D2C66F00546EA1 /* DepthEncoder.swift in Sources */,
 				70D1234C2E1800000027BEEF /* DistortionEncoder.swift in Sources */,
 				70D1235C2E1800000027BEEF /* LocationEncoder.swift in Sources */,
@@ -721,6 +730,7 @@
 			files = (
 				5A7E57000000000000000067 /* RecordingTests.swift in Sources */,
 				5A7E57000000000000009067 /* ScanHintTests.swift in Sources */,
+				21F0000000000000000000B1 /* RecordingZipTests.swift in Sources */,
 				E1105C000000000000000005 /* ExposureLockTests.swift in Sources */,
 				387B578125EA5BB900132903 /* StrayScannerTests.swift in Sources */,
 			);
