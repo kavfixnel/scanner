@@ -6,6 +6,18 @@
 //
 
 import Foundation
+import UIKit
+
+/// Asks iOS to keep the app running for a while after the user leaves it. Tests replace it.
+struct BackgroundTime {
+    /// Gets what to do when the time is up.
+    var begin: (@escaping () -> Void) -> UIBackgroundTaskIdentifier
+    var end: (UIBackgroundTaskIdentifier) -> Void
+
+    static let app = BackgroundTime(
+        begin: { expired in UIApplication.shared.beginBackgroundTask { expired() } },
+        end: { UIApplication.shared.endBackgroundTask($0) })
+}
 
 /// The app's temporary files: ZIP files made for sharing, and the folders of recordings that are being deleted.
 enum TemporaryFiles {
@@ -14,7 +26,24 @@ enum TemporaryFiles {
         // Looks for them right away, so that files made later are never touched.
         let files = leftovers(in: directory)
         guard !files.isEmpty else { return }
-        DispatchQueue.global(qos: .utility).async { remove(files) }
+        removeInBackground(files)
+    }
+
+    /// Goes on if the user leaves the app, for example to check the free storage. What iOS doesn't give enough time for
+    /// is removed when the app is opened again. Call this on the main thread.
+    static func removeInBackground(_ files: [URL], time: BackgroundTime = .app) {
+        // Only used on the main thread, so that the task ends exactly once.
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end: () -> Void = {
+            guard task != .invalid else { return }
+            time.end(task)
+            task = .invalid
+        }
+        task = time.begin(end)
+        DispatchQueue.global(qos: .utility).async {
+            remove(files)
+            DispatchQueue.main.async(execute: end)
+        }
     }
 
     static func remove(_ files: [URL]) {
