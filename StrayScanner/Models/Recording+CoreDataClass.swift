@@ -40,23 +40,15 @@ public class Recording: NSManagedObject {
     }
 
     /// A long recording has thousands of files, so the folder is moved away at once and then deleted in the background.
-    func deleteFiles() {
+    func deleteFiles(time: BackgroundTime = .app) {
         guard let directory = directoryPath(), FileManager.default.fileExists(atPath: directory.path) else { return }
         Task { await RecordingSizes.shared.forget(directory) }
         let trash = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.moveItem(at: directory, to: trash)
-            DispatchQueue.global(qos: .utility).async { Self.deleteFolder(trash) }
+            TemporaryFiles.removeInBackground([trash], time: time)
         } catch {
-            Self.deleteFolder(directory)
-        }
-    }
-
-    private static func deleteFolder(_ folder: URL) {
-        do {
-            try FileManager.default.removeItem(at: folder)
-        } catch let error as NSError {
-            print("Could not delete \(folder.path). \(error), \(error.userInfo)")
+            TemporaryFiles.remove([directory])
         }
     }
 }

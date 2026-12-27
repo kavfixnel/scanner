@@ -377,6 +377,60 @@ class TemporaryFilesTests: XCTestCase {
         wait(for: [removed], timeout: 10.0)
     }
 
+    func testDeletingARecordingFinishesAfterLeavingTheApp() throws {
+        let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
+        let folder = documents.appendingPathComponent("test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([1]).write(to: folder.appendingPathComponent("rgb.mp4"))
+
+        let context = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate).persistentContainer.viewContext
+        let recording = Recording(context: context)
+        defer { context.delete(recording) }
+        recording.rgbFilePath = "\(folder.lastPathComponent)/rgb.mp4"
+
+        let temporary = FileManager.default.temporaryDirectory
+        let before = Set(TemporaryFiles.leftovers(in: temporary).map(\.lastPathComponent))
+        var begun = 0
+        let ended = expectation(description: "The extra time ends")
+        recording.deleteFiles(time: BackgroundTime(
+            begin: { _ in
+                begun += 1
+                return UIBackgroundTaskIdentifier(rawValue: 7)
+            },
+            end: { task in
+                XCTAssertEqual(task.rawValue, 7)
+                // Not before everything is deleted.
+                let left = Set(TemporaryFiles.leftovers(in: temporary).map(\.lastPathComponent))
+                XCTAssertEqual(left.subtracting(before), [])
+                ended.fulfill()
+            }))
+        XCTAssertEqual(begun, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        wait(for: [ended], timeout: 10.0)
+    }
+
+    func testExtraTimeEndsOnlyOnceIfItRunsOut() throws {
+        let archive = directory.appendingPathComponent("0123456789.zip")
+        try Data([1]).write(to: archive)
+        var expire: (() -> Void)?
+        var ended: [Int] = []
+        TemporaryFiles.removeInBackground([archive], time: BackgroundTime(
+            begin: { expired in
+                expire = expired
+                return UIBackgroundTaskIdentifier(rawValue: 7)
+            },
+            end: { ended.append($0.rawValue) }))
+        try XCTUnwrap(expire)()
+        XCTAssertEqual(ended, [7])
+
+        let removed = expectation(for: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: archive.path) }, evaluatedWith: nil)
+        wait(for: [removed], timeout: 10.0)
+        // Lets the end of the removal arrive on the main thread.
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        XCTAssertEqual(ended, [7])
+    }
+
     func testMissingFolder() {
         XCTAssertEqual(TemporaryFiles.leftovers(in: directory.appendingPathComponent("missing")), [])
     }
