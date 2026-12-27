@@ -40,14 +40,21 @@ struct SessionDetailView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { nameButton }
         }
-        .task {
-            if let url = recording.absoluteRgbPath() {
-                await playback.load(url)
+        // Again when the files are packed or renamed.
+        .task(id: recording.rgbFilePath) {
+            if let files = recording.filesURL() {
+                await playback.load(files)
             }
         }
-        .task {
-            if let directory = recording.directoryPath() {
-                details = await RecordingDetails.load(from: directory)
+        .task(id: recording.rgbFilePath) {
+            if let files = recording.filesURL() {
+                details = await RecordingDetails.load(from: files)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            // The list finds out if it was only renamed.
+            DispatchQueue.main.async {
+                if recording.managedObjectContext == nil || recording.isDeleted { dismiss() }
             }
         }
         .onDisappear {
@@ -111,7 +118,7 @@ struct SessionDetailView: View {
                 Divider().padding(.leading, 16)
                 detailRow("Photos", count.formatted())
             }
-            if let folder = recording.directoryPath()?.lastPathComponent {
+            if let folder = recording.folderName {
                 Divider().padding(.leading, 16)
                 detailRow("Folder", folder)
                     .textSelection(.enabled)
@@ -192,8 +199,8 @@ struct SessionDetailView: View {
     }
     
     func shareItem() {
-        if let folder = recording.directoryPath() {
-            share.start([folder])
+        if let files = recording.filesURL() {
+            share.start([files])
         }
     }
 }

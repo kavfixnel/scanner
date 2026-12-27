@@ -56,21 +56,22 @@ struct SessionRow: View {
 /// Makes preview pictures from the first frame of the recorded videos. They are only kept in memory.
 @MainActor
 enum ThumbnailLoader {
-    private static let cache = NSCache<NSURL, UIImage>()
+    private static let cache = NSCache<NSString, UIImage>()
 
     static func thumbnail(for recording: Recording) async -> UIImage? {
-        guard let url = recording.absoluteRgbPath()?.absoluteURL else { return nil }
-        if let cached = cache.object(forKey: url as NSURL) {
-            return cached
-        }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.maximumSize = CGSize(width: 320, height: 320)
         // The video of a new recording can still be finishing, so try a few times.
         for _ in 0..<3 {
-            if let image = try? await generator.image(at: .zero).image {
+            // Each time, because the files move when they are packed.
+            guard let url = recording.filesURL(), let folder = recording.folderName else { return nil }
+            if let cached = cache.object(forKey: folder as NSString) {
+                return cached
+            }
+            let generator = (try? await RecordingFiles.video(in: url)).map { AVAssetImageGenerator(asset: $0) }
+            generator?.maximumSize = CGSize(width: 320, height: 320)
+            if let image = try? await generator?.image(at: .zero).image {
                 // The video is stored in landscape, as the camera sensor delivers it.
                 let thumbnail = UIImage(cgImage: image, scale: 1.0, orientation: .right)
-                cache.setObject(thumbnail, forKey: url as NSURL)
+                cache.setObject(thumbnail, forKey: folder as NSString)
                 return thumbnail
             }
             do {

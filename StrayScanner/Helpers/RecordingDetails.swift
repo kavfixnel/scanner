@@ -6,7 +6,7 @@
 import AVFoundation
 import CoreLocation
 
-/// The size of each recording's folder. A long recording has thousands of files, so each folder is only measured once.
+/// The size of each recording's ZIP file or folder. A long recording has thousands of files, so each folder is only measured once.
 actor RecordingSizes {
     static let shared = RecordingSizes()
 
@@ -15,6 +15,8 @@ actor RecordingSizes {
 
     /// Recordings are only listed once their files are complete, so the size doesn't change anymore.
     func size(of directory: URL) -> Int64? {
+        // Quick to read, and the name of a ZIP file can be used again.
+        if RecordingFiles.isZip(directory) { return Self.measure(directory) }
         let name = directory.lastPathComponent
         if let size = sizes[name] {
             return size
@@ -31,6 +33,9 @@ actor RecordingSizes {
     }
 
     static func measure(_ directory: URL) -> Int64? {
+        if RecordingFiles.isZip(directory) {
+            return (try? FileManager.default.attributesOfItem(atPath: directory.path))?[.size] as? Int64
+        }
         let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
         guard FileManager.default.fileExists(atPath: directory.path),
               let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys)) else { return nil }
@@ -72,12 +77,12 @@ struct RecordingDetails {
 
     static func load(from directory: URL) async -> RecordingDetails {
         async let size = RecordingSizes.shared.size(of: directory)
-        async let video = describeVideo(directory.appendingPathComponent("rgb.mp4"))
+        async let video = describeVideo(in: directory)
         return await RecordingDetails(size: size, video: video, photoCount: countPhotos(in: directory), place: place(in: directory))
     }
 
-    private static func describeVideo(_ url: URL) async -> String? {
-        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+    private static func describeVideo(in directory: URL) async -> String? {
+        guard let video = try? await RecordingFiles.video(in: directory), let track = try? await video.loadTracks(withMediaType: .video).first,
               let (size, frameRate) = try? await track.load(.naturalSize, .nominalFrameRate) else { return nil }
         return videoDescription(size: size, frameRate: frameRate)
     }
@@ -90,14 +95,13 @@ struct RecordingDetails {
     }
 
     static func countPhotos(in directory: URL) -> Int {
-        let photos = directory.appendingPathComponent("photos", isDirectory: true).path
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []
-        return files.filter { $0.hasSuffix(".jpg") }.count
+        return (try? RecordingFiles(directory).photoCount) ?? 0
     }
 
     /// The most accurate GPS fix of the recording, or nil if it has none.
     static func place(in directory: URL) -> Place? {
-        guard let text = try? String(contentsOf: directory.appendingPathComponent("gps.csv"), encoding: .utf8) else { return nil }
+        guard let data = try? RecordingFiles(directory).data(of: "gps.csv") else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
         let lines = text.split(separator: "\n").map { line in
             line.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
         }

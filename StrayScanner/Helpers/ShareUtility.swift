@@ -29,6 +29,18 @@ enum TemporaryFiles {
         removeInBackground(files)
     }
 
+    /// Removes a recording. A folder can have thousands of files, so it is moved away at once and then deleted in the background.
+    static func discard(_ recording: URL, time: BackgroundTime = .app) {
+        Task { await RecordingSizes.shared.forget(recording) }
+        let trash = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        do {
+            try FileManager.default.moveItem(at: recording, to: trash)
+            removeInBackground([trash], time: time)
+        } catch {
+            remove([recording])
+        }
+    }
+
     /// Goes on if the user leaves the app, for example to check the free storage. What iOS doesn't give enough time for
     /// is removed when the app is opened again. Call this on the main thread.
     static func removeInBackground(_ files: [URL], time: BackgroundTime = .app) {
@@ -97,9 +109,9 @@ struct RecordingArchives: Identifiable {
         TemporaryFiles.remove([folder])
     }
 
-    /// Makes one ZIP file after the other. Leaves nothing behind if one fails or the task is cancelled.
+    /// Makes one ZIP file after the other, or copies it if the recording is one already. Leaves nothing behind if one fails or the task is cancelled.
     /// - Parameters:
-    ///   - recordings: The folders of the recordings.
+    ///   - recordings: The ZIP files or folders of the recordings.
     ///   - freeSpace: In bytes, or nil if unknown.
     ///   - progress: Called before each ZIP file, with 1 for the first.
     static func create(for recordings: [URL], in directory: URL = FileManager.default.temporaryDirectory,
@@ -116,8 +128,14 @@ struct RecordingArchives: Identifiable {
             for recording in recordings {
                 try Task.checkCancellation()
                 await progress(files.count + 1)
-                let file = folder.appendingPathComponent(recording.lastPathComponent + ".zip")
-                try await zip(recording, to: file)
+                let isZip = RecordingFiles.isZip(recording)
+                let file = folder.appendingPathComponent(recording.lastPathComponent + (isZip ? "" : ".zip"))
+                if isZip {
+                    // Takes no time and no storage, because iOS only copies the data once one of the two changes.
+                    try await inBackground { try FileManager.default.copyItem(at: recording, to: file) }
+                } else {
+                    try await zip(recording, to: file)
+                }
                 files.append(file)
             }
             try Task.checkCancellation()
@@ -145,7 +163,9 @@ struct RecordingArchives: Identifiable {
     /// Videos and images hardly get smaller in a ZIP file, so it needs as much space as the recording. Leaves a little for the iPhone.
     private static func checkSpace(for recordings: [URL], freeSpace: Int64?) throws {
         guard let freeSpace else { return }
-        let needed = recordings.compactMap { RecordingSizes.measure($0) }.reduce(0, +)
+        let folders = recordings.filter { !RecordingFiles.isZip($0) }
+        guard !folders.isEmpty else { return }
+        let needed = folders.compactMap { RecordingSizes.measure($0) }.reduce(0, +)
         if needed + 50_000_000 > freeSpace {
             throw NotEnoughSpace(needed: needed + 50_000_000, free: freeSpace)
         }
@@ -197,13 +217,18 @@ final class RecordingShare: ObservableObject {
     @Published var error: String?
 
     private var task: Task<Void, Never>?
+    private static var preparing = 0
+    /// True while the files of any recording are read for sharing.
+    static var isPreparing: Bool { return preparing > 0 }
 
-    /// - Parameter recordings: The folders of the recordings.
+    /// - Parameter recordings: The ZIP files or folders of the recordings.
     func start(_ recordings: [URL], in directory: URL = FileManager.default.temporaryDirectory,
                freeSpace: Int64? = RecordingArchives.availableSpace()) {
         guard progress == nil, archives == nil, !recordings.isEmpty else { return }
         progress = Progress(current: 1, total: recordings.count)
+        Self.preparing += 1
         task = Task {
+            defer { Self.preparing -= 1 }
             do {
                 let archives = try await RecordingArchives.create(for: recordings, in: directory, freeSpace: freeSpace) { current in
                     // After a cancel, this could already belong to the next share.

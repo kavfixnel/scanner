@@ -57,7 +57,7 @@ class SessionListViewModel: ObservableObject {
     func loadSizes() async {
         for session in sessions where sizes[session.objectID] == nil {
             guard !Task.isCancelled else { return }
-            guard !session.isDeleted, let directory = session.directoryPath() else { continue }
+            guard !session.isDeleted, let directory = session.filesURL() else { continue }
             let id = session.objectID
             if let size = await RecordingSizes.shared.size(of: directory) {
                 sizes[id] = size
@@ -142,6 +142,8 @@ struct SessionList: View {
             }
             .shareSheet(for: share, completed: stopSelecting)
         }
+        // Recordings can have been deleted in the storage settings in the meantime.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in refresh() }
         .sheet(isPresented: $showingInfo) {
             InformationView()
         }
@@ -274,7 +276,7 @@ struct SessionList: View {
     }
 
     private func shareRecordings() {
-        share.start(selectedRecordings.compactMap { $0.directoryPath() })
+        share.start(selectedRecordings.compactMap { $0.filesURL() })
     }
 
     private var deleteTitle: String {
@@ -325,6 +327,7 @@ struct SessionList: View {
         viewModel.fetchSessions()
         let delegate = UIApplication.shared.delegate as? AppDelegate
         delegate?.appDaemon?.removeDeletedEntries()
+        delegate?.appDaemon?.packRecordings()
     }
 
     private func dayTitle(_ day: Date) -> String {

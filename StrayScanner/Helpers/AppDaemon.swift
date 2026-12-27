@@ -32,7 +32,7 @@ class AppDaemon {
               let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         do {
             let request = NSFetchRequest<Recording>(entityName: "Recording")
-            let known = Set(try context.fetch(request).compactMap { $0.absoluteRgbPath()?.deletingLastPathComponent().lastPathComponent })
+            let known = Set(try context.fetch(request).compactMap { $0.folderName })
             let folders = try FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: [.creationDateKey])
             for folder in folders {
                 let name = folder.lastPathComponent
@@ -69,44 +69,26 @@ class AppDaemon {
         return last - first
     }
 
+    /// Removes recordings from the list that were deleted outside of the app, in the storage settings, the Files app or the Finder.
     public func removeDeletedEntries() {
-        let request = NSFetchRequest<NSManagedObject>(entityName: "Recording")
+        guard let context = dataContext else { return }
         do {
-            let fetched: [NSManagedObject] = try dataContext?.fetch(request) ?? []
-            let sessions = fetched.map { session in
-                return session as! Recording
-            }
-            sessions.forEach { session in
-                if let path = session.absoluteRgbPath() {
-                    let enclosingFolder = path.deletingLastPathComponent()
-                    if !FileManager.default.fileExists(atPath: enclosingFolder.path) {
-                        // This means that the files have been removed from the device.
-                        // For example through finder/iTunes.
-                        // This is the main mechanism through which datasets are exported.
-                        print("The dataset folder has been removed.")
-                        DispatchQueue.main.async {
-                            self.removeEntry(session)
-                        }
-                    }
-                } else {
-                    print("Session \(session) does not have an rgb file.")
-                }
-            }
-
+            try RecordingLibrary.removeMissing(in: context)
             NotificationCenter.default.post(name: NSNotification.Name("sessionsChanged"), object: nil)
         } catch let error as NSError {
             print("Something went wrong. Error: \(error), \(error.userInfo)")
         }
-        
     }
 
-    private func removeEntry(_ session: Recording) {
-        session.deleteFiles()
-        self.dataContext?.delete(session)
-        do {
-            try self.dataContext?.save()
-        } catch let error as NSError {
-            print("Could not delete recording. \(error), \(error.userInfo)")
-        }
+    @MainActor
+    public func removePackedFolders() {
+        guard let context = dataContext else { return }
+        RecordingPacker.shared.removePackedFolders(in: context)
+    }
+
+    @MainActor
+    public func packRecordings() {
+        guard let context = dataContext else { return }
+        RecordingPacker.shared.packAll(in: context)
     }
 }

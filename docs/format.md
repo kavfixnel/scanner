@@ -3,7 +3,9 @@
 
 This document describes the data format recorded by the app.
 
-The collected datasets are each contained in a folder, named after a random hash, for example `71de12f9`. A dataset folder has the following directory structure:
+Each recording is one ZIP file, named like the recording in the app, for example `Scan 1.zip`. The files in it are not compressed. A new recording is a folder until the app has packed it, which it does right after recording. Recordings from version 1.6 and earlier are packed when a newer version is opened. If there is not enough free storage for the ZIP file, the recording stays a folder.
+
+The ZIP file contains one folder, named after a random hash, for example `71de12f9ab`. The folder has the following directory structure:
 
 ```
 metadata.json        (missing in recordings from before format version 2)

@@ -37,6 +37,31 @@ struct RecordingZip {
         entries = try Self.readEntries(handle)
     }
 
+    /// The name of the folder that the recording had, for example "71de12f9ab".
+    var folderName: String? {
+        return entries.first?.path.split(separator: "/").first.map(String.init)
+    }
+
+    /// Reads everything once, and fails if something is damaged.
+    func verify() throws {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        for entry in entries {
+            var position = try contentOffset(of: entry, in: handle)
+            let end = position + entry.size
+            var checksum: UInt = 0
+            while position < end {
+                try Task.checkCancellation()
+                try autoreleasepool {
+                    let part = try handle.read(position..<min(end, position + (1 << 20)))
+                    checksum = Self.checksum(part, checksum)
+                    position += UInt64(part.count)
+                }
+            }
+            guard UInt32(checksum) == entry.checksum else { throw Failure.damaged(entry.path) }
+        }
+    }
+
     /// - Parameter name: Without the folder of the recording, for example "rgb.mp4".
     func entry(_ name: String) -> Entry? {
         return entries.first { $0.path.split(separator: "/", maxSplits: 1).last.map(String.init) == name }
@@ -52,7 +77,13 @@ struct RecordingZip {
 
     /// Where the content of the entry starts in the ZIP file.
     func contentOffset(of entry: Entry) throws -> UInt64 {
-        let header = try read(entry.offset..<(entry.offset + 30))
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        return try contentOffset(of: entry, in: handle)
+    }
+
+    private func contentOffset(of entry: Entry, in handle: FileHandle) throws -> UInt64 {
+        let header = try handle.read(entry.offset..<(entry.offset + 30))
         guard header.number(at: 0, bytes: 4) == Self.entrySignature else { throw Failure.damaged(entry.path) }
         return entry.offset + 30 + header.number(at: 26, bytes: 2) + header.number(at: 28, bytes: 2)
     }
@@ -88,6 +119,7 @@ extension RecordingZip {
             try handle.synchronize()
             let zip = try RecordingZip(file)
             guard zip.entries == entries else { throw Failure.damaged(file.lastPathComponent) }
+            try zip.verify()
             return zip
         } catch {
             try? FileManager.default.removeItem(at: file)
@@ -116,6 +148,7 @@ extension RecordingZip {
         var checksum: UInt = 0
         var written: UInt64 = 0
         while let data = try autoreleasepool(invoking: { try input.read(upToCount: 1 << 20) }), !data.isEmpty {
+            try Task.checkCancellation()
             checksum = Self.checksum(data, checksum)
             written += UInt64(data.count)
             try handle.write(contentsOf: data)
