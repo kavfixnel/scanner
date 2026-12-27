@@ -40,7 +40,7 @@ enum TemporaryFiles {
             task = .invalid
         }
         task = time.begin(end)
-        // A lower priority is slowed down a lot once the app is in the background.
+        // Not a low priority, because the user expects the storage to be free right away.
         DispatchQueue.global(qos: .userInitiated).async {
             remove(files)
             DispatchQueue.main.async(execute: end)
