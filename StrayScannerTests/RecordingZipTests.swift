@@ -100,14 +100,4 @@ class RecordingZipTests: XCTestCase {
             RecordingZip.Entry(path: "a/both", size: limit * 2, checksum: 5, offset: limit * 3)]
         XCTAssertEqual(try RecordingZip.parseDirectory(RecordingZip.directory(of: entries, at: limit * 6)), entries)
     }
-
-    /// iOS only unpacks ZIP files for reading when they are opened in other apps, so this writes one for `unzip` on the Mac.
-    func testLeavesASampleForOtherSoftware() throws {
-        guard let path = ProcessInfo.processInfo.environment["SAMPLE_ZIP"] else { throw XCTSkip("Only needed after changing the format") }
-        try write(["rgb.mp4": Data(count: 3_000_000), "depth/000000.png": Data([1, 2, 3]), "gps.csv": Data()])
-        for index in 0..<66_000 {
-            try Data([UInt8(index % 256)]).write(to: folder.appendingPathComponent("photos/\(index).jpg"))
-        }
-        try RecordingZip.pack(folder, to: URL(fileURLWithPath: path))
-    }
 }
