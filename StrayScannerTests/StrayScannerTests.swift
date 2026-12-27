@@ -410,6 +410,39 @@ class TemporaryFilesTests: XCTestCase {
         wait(for: [ended], timeout: 10.0)
     }
 
+    func testLargeFilesAreRemovedFirst() throws {
+        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        for name in ["depth", "photos"] {
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        let sizes = ["depth/000000.png": 30_000, "photos/000000.jpg": 1_000_000, "photos/000001.jpg": 999_999, "rgb.mp4": 2_000_000]
+        for (name, size) in sizes {
+            try Data(count: size).write(to: folder.appendingPathComponent(name))
+        }
+
+        var removed: [String] = []
+        TemporaryFiles.remove([folder]) { file in
+            removed.append(file.lastPathComponent)
+            try FileManager.default.removeItem(at: file)
+        }
+        XCTAssertEqual(Set(removed.dropLast()), ["000000.jpg", "rgb.mp4"])
+        XCTAssertEqual(removed.count, 3)
+        // The rest goes with the folder.
+        XCTAssertEqual(removed.last, folder.lastPathComponent)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    func testTheRestIsRemovedIfALargeFileFails() throws {
+        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(count: 2_000_000).write(to: folder.appendingPathComponent("rgb.mp4"))
+        TemporaryFiles.remove([folder]) { file in
+            if file.lastPathComponent == "rgb.mp4" { throw CocoaError(.fileWriteUnknown) }
+            try FileManager.default.removeItem(at: file)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     func testExtraTimeEndsOnlyOnceIfItRunsOut() throws {
         let archive = directory.appendingPathComponent("0123456789.zip")
         try Data([1]).write(to: archive)

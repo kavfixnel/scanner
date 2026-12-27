@@ -40,20 +40,40 @@ enum TemporaryFiles {
             task = .invalid
         }
         task = time.begin(end)
-        DispatchQueue.global(qos: .utility).async {
+        // Not a low priority, because the user expects the storage to be free right away.
+        DispatchQueue.global(qos: .userInitiated).async {
             remove(files)
             DispatchQueue.main.async(execute: end)
         }
     }
 
-    static func remove(_ files: [URL]) {
-        for file in files {
+    /// Removes the large files first. In a recording, the video and the photos take most of the storage but are few files,
+    /// so most of it is free at once, even if iOS stops the app before the thousands of small files are gone.
+    /// - Parameter removeItem: Tests replace it to see the order.
+    static func remove(_ files: [URL], removeItem: (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }) {
+        for file in files.flatMap(largeFiles) + files {
             do {
-                try FileManager.default.removeItem(at: file)
+                try removeItem(file)
             } catch let error {
                 print("Could not delete \(file.lastPathComponent). \(error.localizedDescription)")
             }
         }
+    }
+
+    /// The files in a folder that have at least 1 MB. None if it isn't a folder.
+    private static func largeFiles(in folder: URL) -> [URL] {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else { return [] }
+        var large: [URL] = []
+        for case let file as URL in files {
+            autoreleasepool {
+                let values = try? file.resourceValues(forKeys: keys)
+                if values?.isRegularFile == true, (values?.fileSize ?? 0) >= 1_000_000 {
+                    large.append(file)
+                }
+            }
+        }
+        return large
     }
 
     /// iOS keeps files of its own in the same place, so this only finds names that the app gives.
